@@ -1,0 +1,12 @@
+.git
+.env
+.env.*
+.scratch
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+backend
+docs
+*.png
+!frontend/public/*.png
+*.md

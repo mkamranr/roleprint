@@ -1,0 +1,115 @@
+# Roleprint — production-oriented Compose stack.
+#   Core:  docker compose up -d --build                 (proxy + api + db)
+#   Full:  docker compose --profile full up -d --build  (adds redis + worker; set QUEUE_ENABLED=true)
+# Database and Redis ports are intentionally NOT published to the host.
+
+name: roleprint
+
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql+psycopg://roleprint:${DB_PASSWORD:?Set DB_PASSWORD in .env}@db:5432/roleprint
+  REDIS_URL: redis://redis:6379/0
+  STORAGE_ROOT: /app/data
+
+services:
+  proxy:
+    build:
+      context: .
+      dockerfile: deploy/nginx/Dockerfile
+    image: roleprint/proxy:${ROLEPRINT_VERSION:-0.1.0}
+    ports:
+      - "${HTTP_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [roleprint]
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { cpus: "0.50", memory: 128M }
+
+  api:
+    build:
+      context: ./backend
+    image: roleprint/api:${ROLEPRINT_VERSION:-0.1.0}
+    env_file: .env
+    environment:
+      <<: *backend-env
+    volumes:
+      - roleprint_data:/app/data
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [roleprint]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { cpus: "1.50", memory: 1G }
+
+  db:
+    image: postgres:16.6-alpine
+    environment:
+      POSTGRES_DB: roleprint
+      POSTGRES_USER: roleprint
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks: [roleprint]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U roleprint -d roleprint"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { cpus: "1.00", memory: 1G }
+
+  redis:
+    image: redis:7.4-alpine
+    profiles: ["full"]
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    networks: [roleprint]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ./backend
+    image: roleprint/api:${ROLEPRINT_VERSION:-0.1.0}
+    profiles: ["full"]
+    command: ["python", "-m", "app.workers.run"]
+    env_file: .env
+    environment:
+      <<: *backend-env
+    volumes:
+      - roleprint_data:/app/data
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks: [roleprint]
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  roleprint_data:
+  redis_data:
+
+networks:
+  roleprint:
+    driver: bridge

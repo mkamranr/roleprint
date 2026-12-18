@@ -1,0 +1,21 @@
+# Optional development overrides. Copy to docker-compose.override.yml to enable
+# (Compose merges that file automatically). Do NOT use on production hosts.
+#
+#   cp docker-compose.override.example.yml docker-compose.override.yml       # bash
+#   Copy-Item docker-compose.override.example.yml docker-compose.override.yml # PowerShell
+
+services:
+  api:
+    environment:
+      APP_ENV: development
+      COOKIE_SECURE: "false"
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./backend/app:/app/app
+      - ./backend/migrations:/app/migrations
+
+  db:
+    ports:
+      - "127.0.0.1:5432:5432"
