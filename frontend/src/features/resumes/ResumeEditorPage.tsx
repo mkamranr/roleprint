@@ -28,6 +28,7 @@ import { ApiError, api, errorMessage } from "@/lib/api";
 import { COUNTRIES, countryFlag } from "@/lib/reference";
 import type { ExportResult, Resume, ResumeContent, ResumeStyle, SectionType, Template } from "@/lib/types";
 import { CountryPanel } from "./CountryPanel";
+import { QualityPanel } from "./QualityPanel";
 import { useTemplates } from "./CreateResumeModal";
 import { ExportModal } from "./ExportModal";
 import { HeaderEditor, SectionEditor } from "./SectionEditor";
@@ -228,7 +229,7 @@ export function ResumeEditorPage() {
   const templatesQ = useTemplates();
   const ed = useResumeDraft(resumeQ.data);
   const [selected, setSelected] = useState<string>("summary");
-  const [rightTab, setRightTab] = useState<"content" | "design" | "country">("content");
+  const [rightTab, setRightTab] = useState<"content" | "design" | "country" | "quality">("content");
   const [mobileTab, setMobileTab] = useState<"sections" | "edit" | "preview">("edit");
   // Preview zoom: fits the available width until the user picks a zoom level manually.
   const [userZoom, setUserZoom] = useState<number | null>(null);
@@ -492,14 +493,17 @@ export function ResumeEditorPage() {
   const rightPanel = (
     <div className="p-4">
       <div className="mb-4 flex rounded-lg bg-slate-100 p-1 text-sm" role="tablist">
-        {(["content", "design", "country"] as const).map((t) => (
+        {(["content", "design", "country", "quality"] as const).map((t) => (
           <button key={t} role="tab" aria-selected={rightTab === t} onClick={() => setRightTab(t)}
             className={clsx("flex-1 rounded-md py-1.5 font-medium capitalize", rightTab === t ? "bg-white shadow-sm" : "text-muted")}>
             {t}
           </button>
         ))}
       </div>
-      {rightTab === "content" ? contentPanel : rightTab === "design" ? designPanel : (
+      {rightTab === "content" ? contentPanel : rightTab === "design" ? designPanel : rightTab === "quality" ? (
+        <QualityPanel resumeId={resumeId} flush={ed.flush}
+          onSelectSection={(id) => { setSelected(id === "header" ? HEADER_ID : id); setRightTab("content"); }} />
+      ) : (
         <CountryPanel country={draft.target_country} sections={sections}
           onCountry={(code) => ed.update((d) => ({ ...d, target_country: code }))}
           onReorder={(next) => { setSections(() => next); toast("Section order updated for this country."); }} />

@@ -7,7 +7,7 @@ Roleprint is a self-hostable career-document platform. You build a reusable, evi
 switch between ATS-oriented templates without losing content, and export text-based **PDF** and
 editable **DOCX** files that are re-validated after export.
 
-## Features (iteration 1)
+## Features
 
 | Area | What's included |
 | --- | --- |
@@ -16,11 +16,16 @@ editable **DOCX** files that are re-validated after export.
 | Resumes | Create from profile, autosave with conflict detection, undo/redo, section visibility & ordering, immutable version history, compare & restore, duplicate, archive |
 | Templates | 8 launch templates (Meridian, Executive, Modern Classic, Technical, Graduate, Compact, Editorial, Creative) with honest ATS labels |
 | Export | Text-based PDF (ReportLab) and DOCX (python-docx) from one semantic document model; post-export text extraction checks name, contact and heading order |
-| Tracking | Application tracker linked to resume versions; dashboard |
+| Resume import | DOCX, text-based PDF and TXT upload with content-signature checks, zip-bomb/macro/encrypted-PDF rejection and scanned-PDF detection; conservative parser with per-field confidence; review screen before anything is saved (merge or replace) |
+| Job Match Studio | Rule-based job description analysis (required vs preferred, skills with aliases, years, degree, seniority); each requirement mapped to Career DNA evidence as supported / partial / gap; a transparent *content coverage indicator* with its formula shown; recommended achievements; accept/reject tailoring suggestions that create a **new** resume — Career DNA is never changed |
+| Country Lens | 9 country packs (US, UK, CA, AE, DE, NL, AU, IN, SA): document label, paper size, spelling, date format, length by career stage, section order, photo and personal-details guidance — each rule with a source and review date |
+| Quality Lab | Content, dates, headings, layout risk, repetition, readability, evidence, country conventions and job-keyword checks; on-demand text extraction check and plain-text preview. No "ATS score" is ever claimed |
+| Tracking | Application tracker linked to resume versions and job analyses; dashboard |
 | Privacy | Ownership checks on every resource, private file storage, audit log with redaction, account data export and permanent deletion |
 | Ops | `/health/live`, `/health/ready`, admin diagnostics, Docker Compose stack with Nginx + PostgreSQL |
 
-Job Match Studio, Country Lens, Quality Lab, resume import and optional AI assistance are planned for later iterations.
+Everything above is deterministic and runs without any AI provider. Planned next: optional AI writing
+assistance (off by default), admin editing of Country Lens packs, cover letters and background export jobs.
 
 ## Tech stack
 

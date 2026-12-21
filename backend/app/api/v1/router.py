@@ -9,6 +9,7 @@ from app.modules.countries.router import router as countries_router
 from app.modules.imports.router import router as imports_router
 from app.modules.jobmatch.router import router as jobmatch_router
 from app.modules.profiles.router import router as profiles_router
+from app.modules.quality.router import router as quality_router
 from app.modules.resumes.router import router as resumes_router
 from app.modules.templates.router import router as templates_router
 
@@ -22,6 +23,7 @@ for r in (
     jobmatch_router,
     countries_router,
     resumes_router,
+    quality_router,
     documents_router,
     templates_router,
     applications_router,

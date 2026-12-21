@@ -482,3 +482,32 @@ export interface JobAnalysis extends JobAnalysisSummary {
   analysis: { title: string; seniority: string; responsibilities: string[]; keywords: string[] };
   result: MatchResult;
 }
+
+/* ------------------------------------------------------------------ Quality Lab */
+export type QualityStatus = "pass" | "warn" | "fail" | "info";
+
+export interface QualityCheck {
+  key: string;
+  group: string;
+  status: QualityStatus;
+  title: string;
+  message: string;
+  section_id: string;
+  item_id: string;
+}
+
+export interface QualityResult {
+  checks: QualityCheck[];
+  counts: Record<QualityStatus, number>;
+  groups: { key: string; label: string }[];
+  note: string;
+}
+
+export interface ExtractionResult {
+  passed: boolean;
+  checks: ValidationCheck[];
+  page_count: number | null;
+  text_preview: string;
+  format: "pdf" | "docx";
+  template_slug: string;
+}
