@@ -46,6 +46,13 @@ def diagnostics(_: User = Depends(require_admin), db: Session = Depends(get_db))
     }
 
 
+@router.get("/analytics")
+def analytics(_: User = Depends(require_admin), db: Session = Depends(get_db), days: int = 30):
+    from app.modules.analytics.models import summary
+
+    return summary(db, max(1, min(days, 365))) | {"enabled": get_settings().analytics_enabled}
+
+
 @router.get("/audit-logs")
 def audit_logs(_: User = Depends(require_admin), db: Session = Depends(get_db), limit: int = 100):
     rows = db.scalars(select(AuditLog).order_by(AuditLog.created_at.desc()).limit(min(limit, 500)))

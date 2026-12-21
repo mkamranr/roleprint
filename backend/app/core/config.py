@@ -53,6 +53,11 @@ class Settings(BaseSettings):
     # Admin-configured providers may always use private addresses.
     ai_allow_private_endpoints: bool = False
 
+    # Anonymous daily counts of key product events (no user ids, IPs or cookies). Set false to disable.
+    analytics_enabled: bool = True
+    # When set, GET /metrics serves Prometheus metrics to requests with "Authorization: Bearer <token>".
+    metrics_token: str = ""
+
     max_upload_mb: int = 5
     import_max_pdf_pages: int = 10
     import_rate_per_minute: int = 3

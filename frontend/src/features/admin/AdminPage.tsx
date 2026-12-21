@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, Bot, ScrollText, ShieldCheck } from "lucide-react";
+import { Activity, BarChart3, Bot, ScrollText, ShieldCheck } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Navigate } from "react-router-dom";
-import { Alert, Badge, Button, Card, InputField, PageHeader, PageLoader, useToast } from "@/components/ui";
+import { Alert, Badge, Button, Card, InputField, PageHeader, PageLoader, SelectField, useToast } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { AIPolicy, AIStatus } from "@/lib/types";
@@ -21,6 +21,7 @@ interface Diagnostics {
   users: number;
 }
 interface AuditRow { id: string; action: string; entity_type: string; meta: Record<string, unknown> | null; created_at: string }
+interface Analytics { enabled: boolean; days: number; since: string; totals: Record<string, number>; by_day: Record<string, Record<string, number>> }
 interface Usage { today: { action: string; status: string; requests: number; input_tokens: number; output_tokens: number }[]; total_today: number }
 
 function Panel({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
@@ -96,6 +97,58 @@ function AIPolicyPanel() {
   );
 }
 
+const EVENT_LABELS: Record<string, string> = {
+  "auth.register": "Accounts created",
+  "account.deleted": "Accounts deleted",
+  "import.created": "Resumes uploaded for import",
+  "import.confirmed": "Imports confirmed",
+  "resume.created": "Resumes created",
+  "resume.tailored": "Tailored resumes",
+  "resume.exported": "Resume exports",
+  "jobmatch.analyzed": "Job analyses",
+  "cover_letter.created": "Cover letters created",
+  "cover_letter.exported": "Cover letter exports",
+  "ai.action": "AI requests",
+  "ai.suggestions_applied": "AI suggestions applied",
+};
+
+/** Anonymous daily counters (no user ids). Shown as a table so every value is readable without the bars. */
+function ProductUsagePanel() {
+  const [days, setDays] = useState("30");
+  const q = useQuery({ queryKey: ["admin", "analytics", days], queryFn: () => api.get<Analytics>(`/admin/analytics?days=${days}`) });
+  if (q.isError) return <Alert>{errorMessage(q.error)}</Alert>;
+  if (!q.data) return <PageLoader />;
+  const rows = Object.entries(EVENT_LABELS).map(([key, label]) => ({ key, label, n: q.data.totals[key] ?? 0 }));
+  const max = Math.max(1, ...rows.map((r) => r.n));
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <p className="max-w-md text-xs text-muted">Anonymous daily counts. No user IDs, IP addresses or content are stored, so these can't be linked to anyone.</p>
+        <div className="w-40"><SelectField label="Period" value={days} onChange={(e) => setDays(e.target.value)}
+          options={[{ value: "7", label: "Last 7 days" }, { value: "30", label: "Last 30 days" }, { value: "90", label: "Last 90 days" }]} /></div>
+      </div>
+      {!q.data.enabled && <Alert tone="blue">Analytics are switched off (ANALYTICS_ENABLED=false). Existing counts are shown, and no new events are recorded.</Alert>}
+      <table className="w-full text-sm">
+        <caption className="sr-only">Feature usage since {q.data.since}</caption>
+        <thead className="text-left text-xs uppercase tracking-wide text-muted">
+          <tr><th className="py-1.5 font-medium">Event</th><th className="py-1.5 text-right font-medium">Count</th><th className="hidden w-2/5 py-1.5 sm:table-cell"><span className="sr-only">Relative volume</span></th></tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key} className="border-t border-line">
+              <td className="py-1.5">{r.label}</td>
+              <td className="py-1.5 text-right tabular-nums">{r.n.toLocaleString()}</td>
+              <td className="hidden py-1.5 pl-3 sm:table-cell" aria-hidden>
+                <div className="h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-brand-500" style={{ width: `${(r.n / max) * 100}%` }} /></div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function AdminPage() {
   const { me } = useAuth();
   const isAdmin = me?.user.role === "admin";
@@ -109,6 +162,7 @@ export function AdminPage() {
       <div className="grid gap-5 xl:grid-cols-3">
         <div className="space-y-5 xl:col-span-2">
           <Panel icon={<Bot className="h-4 w-4 text-brand-600" />} title="AI configuration"><AIPolicyPanel /></Panel>
+          <Panel icon={<BarChart3 className="h-4 w-4 text-brand-600" />} title="Product usage"><ProductUsagePanel /></Panel>
         </div>
         <div className="space-y-5">
           <Panel icon={<Activity className="h-4 w-4 text-brand-600" />} title="System health">
@@ -128,7 +182,7 @@ export function AdminPage() {
           </Panel>
           <Panel icon={<ScrollText className="h-4 w-4 text-brand-600" />} title="Recent audit events">
             {logs.isError && <Alert>{errorMessage(logs.error)}</Alert>}
-            <ul className="max-h-96 space-y-2 overflow-auto text-xs">
+            <ul className="max-h-96 space-y-2 overflow-auto text-xs" tabIndex={0} aria-label="Recent audit events">
               {(logs.data ?? []).map((l) => (
                 <li key={l.id} className="border-b border-line pb-1.5">
                   <span className="font-mono font-medium">{l.action}</span>

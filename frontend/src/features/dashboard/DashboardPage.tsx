@@ -51,7 +51,7 @@ export function DashboardPage() {
         </svg>
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-5">
+      <div className="grid gap-6 lg:grid-cols-5 [&>*]:min-w-0">
         <Card className="p-6 lg:col-span-2">
           <h2 className="font-semibold">Profile Completeness</h2>
           <div className="mt-4 flex items-center gap-6">
@@ -76,7 +76,7 @@ export function DashboardPage() {
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
         <Card className="p-5">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="font-semibold">Recent Resume Versions</h2>

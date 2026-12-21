@@ -2,6 +2,9 @@
 
     python -m app.cli create-admin --email admin@example.com
     python -m app.cli seed-demo
+    python -m app.cli backup --out backups/roleprint.tar.gz
+    python -m app.cli verify-backup backups/roleprint.tar.gz
+    python -m app.cli restore backups/roleprint.tar.gz [--force]
 """
 from __future__ import annotations
 
@@ -141,6 +144,33 @@ def seed_demo() -> None:
         print(f"Seeded demo user {DEMO_EMAIL} / {DEMO_PASSWORD}")
 
 
+def _backup_cmd(args) -> None:
+    from pathlib import Path
+
+    from app.core.backup import BackupError, create_backup, restore_backup, verify_backup
+    from app.core.config import get_settings
+
+    try:
+        if args.cmd == "backup":
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+            # Default to the persistent data volume (writable in the container, never itself backed up).
+            out = Path(args.out) if args.out else get_settings().storage_root / "backups" / f"roleprint-{stamp}.tar.gz"
+            out.parent.mkdir(parents=True, exist_ok=True)
+            m = create_backup(out)
+            print(f"Backup written to {out} (schema {m['schema_revision'] or 'n/a'}, "
+                  f"{sum(m['tables'].values())} rows, {m['files']} files).")
+        elif args.cmd == "verify-backup":
+            m = verify_backup(Path(args.archive))
+            print(f"OK: {m['created_at']}, app {m['app_version']}, schema {m['schema_revision'] or 'n/a'}, "
+                  f"{sum(m['tables'].values())} rows, {m['files']} files, all checksums match.")
+        else:
+            m = restore_backup(Path(args.archive), force=args.force)
+            print(f"Restored backup from {m['created_at']} ({sum(m['tables'].values())} rows, {m['files']} files).")
+    except BackupError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -149,7 +179,17 @@ def main() -> None:
     a.add_argument("--password", help="Omit to be prompted securely")
     sub.add_parser("seed-demo", help="Create a demo account with synthetic sample data")
     sub.add_parser("sync-templates", help="Sync template catalogue to the database")
+    b = sub.add_parser("backup", help="Write a portable backup (database rows + private files)")
+    b.add_argument("--out", help="Archive path (default: <STORAGE_ROOT>/backups/roleprint-<UTC timestamp>.tar.gz)")
+    v = sub.add_parser("verify-backup", help="Check a backup's manifest and checksums")
+    v.add_argument("archive")
+    r = sub.add_parser("restore", help="Restore a backup into an empty, migrated database")
+    r.add_argument("archive")
+    r.add_argument("--force", action="store_true", help="Replace all existing data and files")
     args = parser.parse_args()
+    if args.cmd in ("backup", "verify-backup", "restore"):
+        _backup_cmd(args)
+        return
     if args.cmd == "create-admin":
         create_admin(args.email, args.password)
     elif args.cmd == "seed-demo":

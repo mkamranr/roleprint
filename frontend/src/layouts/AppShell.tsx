@@ -3,6 +3,7 @@ import {
   Bell,
   ChevronDown,
   FilePen,
+  CircleHelp,
   FileText,
   LayoutDashboard,
   LayoutTemplate,
@@ -126,6 +127,9 @@ function UserMenu() {
           </div>
           <NavLink role="menuitem" to="/app/settings" onClick={() => setOpen(false)} className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-slate-50">
             <Settings className="h-4 w-4" /> Settings
+          </NavLink>
+          <NavLink role="menuitem" to="/help" onClick={() => setOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-slate-50">
+            <CircleHelp className="h-4 w-4" /> Help
           </NavLink>
           <button role="menuitem" onClick={logout} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50">
             <LogOut className="h-4 w-4" /> Sign out

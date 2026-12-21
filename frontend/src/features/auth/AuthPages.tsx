@@ -112,7 +112,7 @@ export function RegisterPage() {
         />
         <Button type="submit" className="w-full" loading={busy}>Create account</Button>
         <p className="text-center text-xs text-muted">
-          By creating an account you agree to the Terms and Privacy Policy. We never use your resume content to train AI models.
+          By creating an account you agree to the <Link className="underline hover:text-ink" to="/terms">Terms</Link> and <Link className="underline hover:text-ink" to="/privacy">Privacy Policy</Link>. We never use your resume content to train AI models.
         </p>
       </form>
     </AuthLayout>

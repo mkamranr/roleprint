@@ -14,6 +14,7 @@ import { ApplicationPackPage } from "@/features/applications/ApplicationPackPage
 import { CoverLetterEditorPage } from "@/features/cover-letters/CoverLetterEditorPage";
 import { CoverLettersPage } from "@/features/cover-letters/CoverLettersPage";
 import { OnboardingPage } from "@/features/onboarding/OnboardingPage";
+import { HelpPage, PrivacyPage, TermsPage } from "@/features/public/InfoPages";
 import { LandingPage } from "@/features/public/LandingPage";
 import { ResumeEditorPage } from "@/features/resumes/ResumeEditorPage";
 import { ResumesPage } from "@/features/resumes/ResumesPage";
@@ -40,6 +41,9 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<LandingPage />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/terms" element={<TermsPage />} />
+      <Route path="/help" element={<HelpPage />} />
       <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
       <Route path="/register" element={<GuestOnly><RegisterPage /></GuestOnly>} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />

@@ -41,3 +41,6 @@ def record_audit(
             meta=clean,
         )
     )
+    from app.modules.analytics.models import count_event  # local import avoids a cycle
+
+    count_event(db, action)

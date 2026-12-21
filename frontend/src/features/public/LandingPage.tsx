@@ -5,6 +5,7 @@ import { useTemplates } from "@/features/resumes/CreateResumeModal";
 import { ResumePreview } from "@/features/resumes/preview/ResumePreview";
 import { AtsBadge, SAMPLE } from "@/features/templates/TemplatesPage";
 import { useAuth } from "@/lib/auth";
+import { PublicFooter } from "./InfoPages";
 
 const STEPS = [
   { icon: <Database className="h-5 w-5" />, title: "Build your Career DNA once", body: "Experience, achievements, skills and the evidence behind them — stored in one reusable profile." },
@@ -146,7 +147,7 @@ export function LandingPage() {
             </div>
             <div className="card border-brand-200 bg-brand-50/40 p-6">
               <h3 className="font-semibold">Pro</h3>
-              <p className="mt-1 text-3xl font-bold text-slate-400">Coming soon</p>
+              <p className="mt-1 text-3xl font-bold text-slate-500">Coming soon</p>
               <ul className="mt-4 space-y-2 text-sm text-slate-600">
                 {["Job Match Studio", "Country Lens guidance", "Quality Lab checks", "Optional AI assistance"].map((f) => (
                   <li key={f} className="flex items-center gap-2"><Sparkles className="h-4 w-4 text-brand-600" />{f}</li>
@@ -173,12 +174,7 @@ export function LandingPage() {
         </section>
       </main>
 
-      <footer className="border-t border-line py-8">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 text-sm text-muted">
-          <Logo />
-          <p>© {new Date().getFullYear()} Roleprint. Your career, your data.</p>
-        </div>
-      </footer>
+      <PublicFooter />
     </div>
   );
 }

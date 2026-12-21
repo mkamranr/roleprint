@@ -108,7 +108,7 @@ export function ApplicationsPage() {
             <SelectField label="Filter by status" value={filter} onChange={(e) => setFilter(e.target.value)}
               options={[{ value: "all", label: "All statuses" }, ...Object.entries(APPLICATION_STATUS).map(([value, s]) => ({ value, label: s.label }))]} />
           </div>
-          <Card className="overflow-x-auto">
+          <Card className="relative overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
                 <tr>

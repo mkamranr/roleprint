@@ -24,8 +24,9 @@ editable **DOCX** files that are re-validated after export.
 | Application Pack | One page per application: resume with a pinned immutable version (and a warning if it changed since), cover letters, job description snapshot, match analyses with gaps to prepare for, country conventions, private notes and status history |
 | Optional AI | Off by default. OpenAI-compatible endpoints (OpenRouter, OpenAI, Groq, Together, Mistral, DeepSeek, and local Ollama / LM Studio / vLLM / llama.cpp) and Anthropic; shared providers in the Admin Console or users' own; encrypted keys, consent, contact redaction, "what will be sent" preview, strict JSON schemas, factuality flags, approval before anything changes, quotas and audit — see [docs/ai.md](docs/ai.md) |
 | Tracking | Application tracker and dashboard |
-| Privacy | Ownership checks on every resource, private file storage, audit log with redaction, account data export and permanent deletion |
-| Ops | `/health/live`, `/health/ready`, Admin Console (system health, AI configuration, audit trail), Docker Compose stack with Nginx + PostgreSQL |
+| Privacy | Ownership checks on every resource (swept automatically across every ID-bearing route in the test suite), private file storage, audit log with redaction, account data export and permanent deletion; privacy policy, terms and help pages (`/privacy`, `/terms`, `/help`); anonymous, aggregate-only product analytics that can be switched off |
+| Ops | `/health/live`, `/health/ready`, token-protected Prometheus `/metrics`, JSON request logs with request IDs; Admin Console (system health, AI configuration, product usage, audit trail); portable verified backup/restore CLI; Docker Compose stack with Nginx + PostgreSQL; CI with migration round-trip, dependency audits and image scanning — see [docs/operations.md](docs/operations.md) |
+| Quality | Automated WCAG 2.1/2.2 AA checks (axe-core) pass on every page, smoke tests in Chrome, Firefox and WebKit (Safari engine) on desktop and phone viewports (`e2e/`), load-test baseline and document-size limits |
 
 Everything except the optional AI row is deterministic and runs without any AI provider. Planned next:
 admin editing of Country Lens packs and background export jobs.
@@ -42,7 +43,7 @@ admin editing of Country Lens packs and background export jobs.
 backend/            FastAPI app (app/), Alembic migrations, tests, Dockerfile
 frontend/           React + Vite single-page app
 deploy/nginx/       Nginx image (builds the SPA) and site config
-docs/               Deployment guide
+docs/               Deployment guide, operations runbook, AI guide
 docker-compose.yml  Production-oriented stack
 .env.example        Configuration template (placeholders only)
 ```
@@ -56,7 +57,7 @@ docker compose exec api alembic upgrade head
 docker compose exec api python -m app.cli create-admin --email admin@example.com
 ```
 
-Open <http://localhost:8080>. Full instructions (PowerShell and bash, backups, upgrades): [docs/deployment.md](docs/deployment.md).
+Open <http://localhost:8080>. Full instructions (PowerShell and bash): [docs/deployment.md](docs/deployment.md). Backups, monitoring, releases, upgrades and rollback: [docs/operations.md](docs/operations.md).
 
 ## Local development (without Docker)
 
@@ -94,7 +95,7 @@ In development, verification and password-reset links are written to the API log
 
 ```bash
 cd backend
-pytest
+pytest             # unit, API, tenant-isolation sweep, backup/restore, load and no-AI journey tests
 ```
 
 ```bash
@@ -107,4 +108,5 @@ npm run build      # type-check + production build
 - Never commit `.env`; the API refuses to start in production with placeholder secrets.
 - Set `COOKIE_SECURE=true` whenever Roleprint is served over HTTPS.
 - PostgreSQL and Redis ports are not published by the Compose stack.
-- Back up the `postgres_data` and `roleprint_data` volumes together; keep `APP_ENCRYPTION_KEY` separate from backups.
+- Back up the database and files together (`python -m app.cli backup`); keep `APP_ENCRYPTION_KEY` separate from backups.
+- `/metrics` is disabled unless `METRICS_TOKEN` is set, and is not routed through the public proxy.

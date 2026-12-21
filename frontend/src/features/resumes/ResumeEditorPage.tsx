@@ -522,7 +522,7 @@ export function ResumeEditorPage() {
         <button className="w-12 rounded text-center tabular-nums hover:bg-white" title="Fit to width" onClick={() => setUserZoom(null)}>{Math.round(zoom * 100)}%</button>
         <button className="rounded p-1 hover:bg-white" aria-label="Zoom in" onClick={() => changeZoom(0.1)}><Plus className="h-4 w-4" /></button>
       </div>
-      <div ref={previewScrollRef} className="flex-1 overflow-auto px-4 pb-8">
+      <div ref={previewScrollRef} className="flex-1 overflow-auto px-4 pb-8" tabIndex={0} role="region" aria-label="Resume preview">
         <div className="mx-auto w-fit shadow-[0_4px_24px_rgba(15,23,42,0.10)]" style={{ zoom }}>
           <ResumePreview content={draft.content} template={template.style} overrides={draft.style} selectedId={selected}
             onSelect={(id) => { setSelected(id); setRightTab("content"); }} />

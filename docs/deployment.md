@@ -125,20 +125,26 @@ Never use the override file on production hosts.
 
 ## 10. Backups
 
-Back up the database and the private file volume together.
+Back up the database and the private file volume together. The built-in portable backup does both in one verified archive:
+
+```bash
+docker compose exec api python -m app.cli backup        # → /app/data/backups/roleprint-<timestamp>.tar.gz
+```
+
+Scheduling, off-host copies, restore steps and restore drills are in the [operations runbook](operations.md#2-backups). The engine-native alternative:
 
 ```bash
 mkdir -p backups
 docker compose exec -T db pg_dump -U roleprint -d roleprint -Fc > backups/roleprint-$(date +%F).dump
 docker run --rm -v roleprint_roleprint_data:/data -v "$PWD/backups":/backup alpine \
-  tar czf /backup/files-$(date +%F).tgz -C /data .
+  tar czf /backup/files-$(date +%F).tgz -C /data uploads exports
 ```
 
 ```powershell
 New-Item -ItemType Directory -Force backups | Out-Null
 $d = Get-Date -Format yyyy-MM-dd
 docker compose exec -T db pg_dump -U roleprint -d roleprint -Fc > "backups/roleprint-$d.dump"
-docker run --rm -v roleprint_roleprint_data:/data -v "${PWD}/backups:/backup" alpine tar czf "/backup/files-$d.tgz" -C /data .
+docker run --rm -v roleprint_roleprint_data:/data -v "${PWD}/backups:/backup" alpine tar czf "/backup/files-$d.tgz" -C /data uploads exports
 ```
 
 > PowerShell 5's `>` redirection can corrupt binary output. On Windows, prefer running the `pg_dump` line from Git Bash or WSL, or use PowerShell 7+.
@@ -159,7 +165,7 @@ Store `APP_ENCRYPTION_KEY` separately from backups, and test restores regularly.
 4. `docker compose exec api alembic upgrade head`
 5. Verify `/health/ready`.
 
-To roll back the application, set `ROLEPRINT_VERSION` to the previous tag and run `docker compose up -d`. Never downgrade the schema automatically after destructive data migrations; restore from backup or ship a forward fix.
+To roll back the application, set `ROLEPRINT_VERSION` to the previous tag and run `docker compose up -d`. Every migration has a tested `downgrade`, but downgrades that drop columns lose the data written to them. The full release, upgrade and rollback procedure (application-only, application + schema, and restore) is in the [operations runbook](operations.md#6-release-procedure).
 
 ## 12. Troubleshooting
 
