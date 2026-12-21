@@ -32,7 +32,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - Mobile layout fixes: no sideways scrolling on the dashboard or the applications list.
 - The API worker count is set by `WEB_CONCURRENCY` (default 2).
 - `backup` writes to `<STORAGE_ROOT>/backups` by default.
-- Docker Compose now uses the published GHCR image names, so `docker compose pull` works without building locally. Base images follow patched tags (`python:3.12-slim-bookworm`, `nginx-unprivileged:stable-alpine`, `postgres:16-alpine`, `redis:7-alpine`).
+- Docker Compose now uses the published GHCR image names, so `docker compose pull` works without building locally. Base images follow patched tags (`python:3.12-slim-bookworm`, `nginx-unprivileged:alpine-slim` with Alpine security updates applied, `postgres:16-alpine`, `redis:7-alpine`).
 - Minimum versions for transitive dependencies with known vulnerabilities (Pillow and dnspython) on Python 3.11 and later.
 
 ## [0.1.0]

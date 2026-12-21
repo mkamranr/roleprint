@@ -73,7 +73,7 @@ jobs:
         run: |
           rc=0
           for img in roleprint/api:ci roleprint/web:ci; do
-            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.67.2 \
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 \
               image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress "$img" || rc=1
           done
           exit $rc

@@ -8,7 +8,11 @@ COPY frontend/ ./
 RUN npm run build
 
 # ---------- serve static files and proxy the API (runs as non-root on :8080) ----------
-FROM nginxinc/nginx-unprivileged:stable-alpine
+FROM nginxinc/nginx-unprivileged:alpine-slim
+# Apply Alpine security updates released after the base image was built.
+USER root
+RUN apk upgrade --no-cache
+USER 101
 COPY deploy/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY --from=web /web/dist /usr/share/nginx/html
 EXPOSE 8080
