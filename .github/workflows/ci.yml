@@ -73,7 +73,11 @@ jobs:
         run: |
           rc=0
           for img in roleprint/api:ci roleprint/web:ci; do
+            echo "== $img"
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 \
-              image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress "$img" || rc=1
+              image --severity HIGH,CRITICAL --ignore-unfixed --no-progress --quiet --format json "$img" > scan.json
+            jq -r '.Results[]? | .Target as $t | .Vulnerabilities[]?
+              | "\(.Severity)  \(.VulnerabilityID)  \(.PkgName) \(.InstalledVersion) -> \(.FixedVersion)  [\(.PkgPath // $t)]"' scan.json | sort -u | tee findings.txt
+            if [ -s findings.txt ]; then rc=1; else echo "no fixable HIGH/CRITICAL vulnerabilities"; fi
           done
           exit $rc
