@@ -20,12 +20,14 @@ editable **DOCX** files that are re-validated after export.
 | Job Match Studio | Rule-based job description analysis (required vs preferred, skills with aliases, years, degree, seniority); each requirement mapped to Career DNA evidence as supported / partial / gap; a transparent *content coverage indicator* with its formula shown; recommended achievements; accept/reject tailoring suggestions that create a **new** resume — Career DNA is never changed |
 | Country Lens | 9 country packs (US, UK, CA, AE, DE, NL, AU, IN, SA): document label, paper size, spelling, date format, length by career stage, section order, photo and personal-details guidance — each rule with a source and review date |
 | Quality Lab | Content, dates, headings, layout risk, repetition, readability, evidence, country conventions and job-keyword checks; on-demand text extraction check and plain-text preview. No "ATS score" is ever claimed |
-| Tracking | Application tracker linked to resume versions and job analyses; dashboard |
+| Cover letters | Starter drafts built only from confirmed Career DNA facts (every quoted fact listed), `[placeholders]` for what only you can write, export blocked until they're replaced; autosaving editor with live preview; PDF and DOCX export styled to match a resume template |
+| Application Pack | One page per application: resume with a pinned immutable version (and a warning if it changed since), cover letters, job description snapshot, match analyses with gaps to prepare for, country conventions, private notes and status history |
+| Tracking | Application tracker and dashboard |
 | Privacy | Ownership checks on every resource, private file storage, audit log with redaction, account data export and permanent deletion |
 | Ops | `/health/live`, `/health/ready`, admin diagnostics, Docker Compose stack with Nginx + PostgreSQL |
 
 Everything above is deterministic and runs without any AI provider. Planned next: optional AI writing
-assistance (off by default), admin editing of Country Lens packs, cover letters and background export jobs.
+assistance (off by default), admin editing of Country Lens packs and background export jobs.
 
 ## Tech stack
 

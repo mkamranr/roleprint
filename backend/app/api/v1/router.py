@@ -6,6 +6,7 @@ from app.modules.dashboard.router import router as dashboard_router
 from app.modules.documents.router import router as documents_router
 from app.modules.identity.router import auth_router, me_router
 from app.modules.countries.router import router as countries_router
+from app.modules.coverletters.router import router as coverletters_router
 from app.modules.imports.router import router as imports_router
 from app.modules.jobmatch.router import router as jobmatch_router
 from app.modules.profiles.router import router as profiles_router
@@ -27,6 +28,7 @@ for r in (
     documents_router,
     templates_router,
     applications_router,
+    coverletters_router,
     admin_router,
 ):
     api_router.include_router(r)

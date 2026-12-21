@@ -1,6 +1,7 @@
 """Import every model so SQLAlchemy metadata (and Alembic autogenerate) sees all tables."""
 from app.modules.applications.models import Application  # noqa: F401
 from app.modules.audit.models import AuditLog  # noqa: F401
+from app.modules.coverletters.models import CoverLetter  # noqa: F401
 from app.modules.documents.models import Export  # noqa: F401
 from app.modules.identity.models import AuthToken, User, UserSession, UserSettings  # noqa: F401
 from app.modules.imports.models import ResumeImport  # noqa: F401

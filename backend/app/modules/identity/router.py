@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Request, Response, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -166,6 +167,8 @@ def export_account(user: User = Depends(current_user), db: Session = Depends(get
     from app.modules.resumes.service import export_resumes_json
     from app.modules.imports.service import export_imports_json
     from app.modules.jobmatch.service import export_analyses_json
+    from app.modules.coverletters.service import export_letters_json
+    from app.modules.applications.models import Application
 
     return {
         "format": "roleprint.account.v1",
@@ -176,6 +179,13 @@ def export_account(user: User = Depends(current_user), db: Session = Depends(get
         "resumes": export_resumes_json(db, user.id),
         "imports": export_imports_json(db, user.id),
         "job_analyses": export_analyses_json(db, user.id),
+        "cover_letters": export_letters_json(db, user.id),
+        "applications": [
+            {"company": a.company, "role": a.role, "country_code": a.country_code, "status": a.status,
+             "applied_on": a.applied_on, "job_description": a.job_description, "notes": a.notes,
+             "status_history": a.status_history, "created_at": a.created_at.isoformat()}
+            for a in db.scalars(select(Application).where(Application.owner_id == user.id))
+        ],
     }
 
 

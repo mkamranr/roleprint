@@ -9,6 +9,9 @@ import { CareerProfilePage } from "@/features/career-profile/CareerProfilePage";
 import { DashboardPage } from "@/features/dashboard/DashboardPage";
 import { ImportPage } from "@/features/import/ImportPage";
 import { JobMatchPage } from "@/features/job-match/JobMatchPage";
+import { ApplicationPackPage } from "@/features/applications/ApplicationPackPage";
+import { CoverLetterEditorPage } from "@/features/cover-letters/CoverLetterEditorPage";
+import { CoverLettersPage } from "@/features/cover-letters/CoverLettersPage";
 import { OnboardingPage } from "@/features/onboarding/OnboardingPage";
 import { LandingPage } from "@/features/public/LandingPage";
 import { ResumeEditorPage } from "@/features/resumes/ResumeEditorPage";
@@ -50,6 +53,9 @@ export default function App() {
         <Route path="resumes/:resumeId" element={<ResumeEditorPage />} />
         <Route path="job-match" element={<JobMatchPage />} />
         <Route path="applications" element={<ApplicationsPage />} />
+        <Route path="applications/:applicationId" element={<ApplicationPackPage />} />
+        <Route path="cover-letters" element={<CoverLettersPage />} />
+        <Route path="cover-letters/:letterId" element={<CoverLetterEditorPage />} />
         <Route path="templates" element={<TemplatesPage />} />
         <Route path="settings" element={<SettingsPage />} />
       </Route>

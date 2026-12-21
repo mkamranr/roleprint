@@ -511,3 +511,44 @@ export interface ExtractionResult {
   format: "pdf" | "docx";
   template_slug: string;
 }
+
+/* ------------------------------------------------------------------ Cover letters */
+export interface CoverLetterContent {
+  sender: { full_name: string; email: string; phone: string; location: string };
+  date: string;
+  recipient: { name: string; title: string; company: string; location: string };
+  greeting: string;
+  paragraphs: string[];
+  closing: string;
+  signature: string;
+}
+
+export interface CoverLetterSummary {
+  id: string;
+  title: string;
+  application_id: string | null;
+  resume_id: string | null;
+  job_analysis_id: string | null;
+  template_slug: string;
+  country_code: string;
+  lock_version: number;
+  placeholders: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CoverLetter extends CoverLetterSummary {
+  content: CoverLetterContent;
+  sources: { kind: string; id: string; label: string; text: string }[];
+}
+
+/* ------------------------------------------------------------------ Application Pack */
+export interface ApplicationPack {
+  application: Application & { resume_version_id: string | null; status_history: { status: string; at: string }[] };
+  resume: ResumeSummary | null;
+  resume_version: { id: string; version_no: number; source_type: string; summary: string; template_slug: string; created_at: string } | null;
+  resume_changed_since_pin: boolean;
+  cover_letters: CoverLetterSummary[];
+  analyses: (JobAnalysisSummary & { gaps: string[] })[];
+  country: { code: string; name: string; doc_label: string; paper: string; spelling: string } | null;
+}

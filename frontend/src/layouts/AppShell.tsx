@@ -2,6 +2,7 @@ import { clsx } from "clsx";
 import {
   Bell,
   ChevronDown,
+  FilePen,
   FileText,
   LayoutDashboard,
   LayoutTemplate,
@@ -25,6 +26,7 @@ const NAV = [
   { to: "/app/profile", label: "My Career Profile", icon: User },
   { to: "/app/resumes", label: "My Resumes", icon: FileText },
   { to: "/app/job-match", label: "Job Match Studio", icon: Network },
+  { to: "/app/cover-letters", label: "Cover Letters", icon: FilePen },
   { to: "/app/applications", label: "Application Tracker", icon: SquareCheckBig },
   { to: "/app/templates", label: "Templates", icon: LayoutTemplate },
   { to: "/app/settings", label: "Settings", icon: Settings },

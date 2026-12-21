@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Briefcase, FileSearch, Pencil, Plus, Trash2 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useState, type FormEvent } from "react";
 import { Alert, Badge, Button, Card, EmptyState, InputField, Modal, PageHeader, PageLoader, SelectField, TextareaField, useToast } from "@/components/ui";
 import { ApiError, api, errorMessage } from "@/lib/api";
@@ -124,8 +124,8 @@ export function ApplicationsPage() {
                   const s = APPLICATION_STATUS[a.status] ?? { label: a.status, tone: "slate" };
                   return (
                     <tr key={a.id} className="border-b border-line last:border-0 hover:bg-slate-50">
-                      <td className="px-4 py-3 font-medium">{a.country_code && <span className="mr-1.5" aria-hidden>{countryFlag(a.country_code)}</span>}{a.company}</td>
-                      <td className="px-4 py-3">{a.role}</td>
+                      <td className="px-4 py-3 font-medium">{a.country_code && <span className="mr-1.5" aria-hidden>{countryFlag(a.country_code)}</span>}<Link to={`/app/applications/${a.id}`} className="hover:text-brand-700 hover:underline">{a.company}</Link></td>
+                      <td className="px-4 py-3"><Link to={`/app/applications/${a.id}`} className="hover:text-brand-700">{a.role}</Link></td>
                       <td className="px-4 py-3"><Badge tone={s.tone}>{s.label}</Badge></td>
                       <td className="px-4 py-3 text-muted">{a.applied_on ? shortDate(a.applied_on) : "—"}</td>
                       <td className="px-4 py-3">

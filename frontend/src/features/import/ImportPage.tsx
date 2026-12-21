@@ -186,7 +186,7 @@ export function ImportPage() {
       navigate("/app/profile");
     },
     onError: (e) => {
-      if (e instanceof ApiError && e.details?.length) {
+      if (e instanceof ApiError && Array.isArray(e.details) && e.details.length) {
         setConfirmError(e.details.map((d) => `${d.loc.filter((p) => p !== "body" && p !== "data").join(" › ")}: ${d.msg.replace(/^Value error, /, "")}`));
       } else setConfirmError([errorMessage(e)]);
     },

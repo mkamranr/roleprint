@@ -3,7 +3,8 @@
 export class ApiError extends Error {
   status: number;
   code: string;
-  details?: { loc: string[]; msg: string }[];
+  /** Validation errors (list) or endpoint-specific detail (object). */
+  details?: { loc: string[]; msg: string }[] | Record<string, unknown>;
 
   constructor(status: number, code: string, message: string, details?: ApiError["details"]) {
     super(message);
@@ -15,7 +16,7 @@ export class ApiError extends Error {
   /** Map validation details to a { field: message } object for forms. */
   fieldErrors(): Record<string, string> {
     const out: Record<string, string> = {};
-    for (const d of this.details ?? []) {
+    for (const d of Array.isArray(this.details) ? this.details : []) {
       const field = d.loc.filter((p) => p !== "body").join(".");
       if (field && !out[field]) out[field] = d.msg.replace(/^Value error, /, "");
     }
@@ -76,6 +77,34 @@ export const api = {
     return request<T>("POST", path, form);
   },
 };
+
+/** POST to an endpoint that returns a file and save it with the server-provided filename. */
+export async function download(path: string, fallbackName: string): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/v1${path}`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "X-CSRF-Token": csrfToken || readCookie("rp_csrf") },
+    });
+  } catch {
+    throw new ApiError(0, "network_error", "Can't reach Roleprint. Check your connection and try again.");
+  }
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    const err = data?.error ?? { code: "http_error", message: res.statusText };
+    throw new ApiError(res.status, err.code, err.message, err.details);
+  }
+  const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? fallbackName;
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) return e.message;
