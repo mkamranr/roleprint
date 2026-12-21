@@ -12,6 +12,8 @@ ENV PATH="/opt/venv/bin:$PATH"
 WORKDIR /build
 COPY requirements.txt .
 RUN pip install --upgrade pip "setuptools>=78.1.1" && pip install -r requirements.txt
+# pip is not needed at runtime; removing it keeps the image smaller and drops its vendored code.
+RUN python -m pip uninstall -y pip
 
 # ---------- runtime stage ----------
 FROM python:3.12-slim-bookworm AS runtime
