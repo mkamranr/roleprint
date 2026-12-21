@@ -1,4 +1,5 @@
 """Import every model so SQLAlchemy metadata (and Alembic autogenerate) sees all tables."""
+from app.modules.ai.models import AIPolicy, AIProvider, AIUsage  # noqa: F401
 from app.modules.applications.models import Application  # noqa: F401
 from app.modules.audit.models import AuditLog  # noqa: F401
 from app.modules.coverletters.models import CoverLetter  # noqa: F401

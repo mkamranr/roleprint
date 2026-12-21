@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { PageLoader } from "@/components/ui";
 import { AppShell } from "@/layouts/AppShell";
 import { useAuth } from "@/lib/auth";
+import { AdminPage } from "@/features/admin/AdminPage";
 import { ApplicationsPage } from "@/features/applications/ApplicationsPage";
 import { ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage, VerifyEmailPage } from "@/features/auth/AuthPages";
 import { CareerProfilePage } from "@/features/career-profile/CareerProfilePage";
@@ -58,6 +59,7 @@ export default function App() {
         <Route path="cover-letters/:letterId" element={<CoverLetterEditorPage />} />
         <Route path="templates" element={<TemplatesPage />} />
         <Route path="settings" element={<SettingsPage />} />
+        <Route path="admin" element={<AdminPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

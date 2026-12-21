@@ -36,6 +36,10 @@ services:
       <<: *backend-env
     volumes:
       - roleprint_data:/app/data
+    # Lets an optional AI provider on the Docker host (Ollama, LM Studio, vLLM) be reached as
+    # http://host.docker.internal:<port>/v1 on Linux too; Docker Desktop provides this name already.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       db:
         condition: service_healthy

@@ -1,6 +1,8 @@
 from fastapi import APIRouter
 
 from app.modules.admin.router import router as admin_router
+from app.modules.ai.router import admin_router as ai_admin_router
+from app.modules.ai.router import router as ai_router
 from app.modules.applications.router import router as applications_router
 from app.modules.dashboard.router import router as dashboard_router
 from app.modules.documents.router import router as documents_router
@@ -29,6 +31,8 @@ for r in (
     templates_router,
     applications_router,
     coverletters_router,
+    ai_router,
     admin_router,
+    ai_admin_router,
 ):
     api_router.include_router(r)

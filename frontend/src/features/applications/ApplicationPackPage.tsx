@@ -1,13 +1,67 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, FilePen, FileSearch, FileText, History, Pin, Plus, TriangleAlert } from "lucide-react";
+import { ArrowLeft, FilePen, FileSearch, FileText, History, MessageSquareText, Pin, Plus, Sparkles, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Alert, Badge, Button, Card, PageLoader, SelectField, TextareaField, useToast } from "@/components/ui";
+import { Alert, Badge, Button, Card, Modal, PageLoader, SelectField, TextareaField, useToast } from "@/components/ui";
+import { AIGate, DataPreviewButton } from "@/features/ai/AIAssist";
 import { NewCoverLetterModal } from "@/features/cover-letters/CoverLettersPage";
 import { api, errorMessage } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { shortDate } from "@/lib/format";
 import { APPLICATION_STATUS, countryFlag } from "@/lib/reference";
-import type { ApplicationPack, JobAnalysis, ResumeSummary } from "@/lib/types";
+import type { AIRunResult, ApplicationPack, JobAnalysis, ResumeSummary } from "@/lib/types";
+
+interface InterviewQ { question: string; why: string; prepare: string; kind: "strength" | "gap" | "general" }
+
+/** AI interview questions for one job analysis (advisory only; nothing is saved). */
+function InterviewPrepModal({ analysisId, onClose }: { analysisId: string; onClose: () => void }) {
+  const [qs, setQs] = useState<InterviewQ[] | null>(null);
+  const [running, setRunning] = useState(false);
+  const [err, setErr] = useState("");
+  const run = async () => {
+    setRunning(true);
+    setErr("");
+    try {
+      const r = await api.post<AIRunResult<{ questions: InterviewQ[] }>>("/ai/actions/interview", { job_analysis_id: analysisId });
+      setQs(r.result.questions);
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setRunning(false);
+    }
+  };
+  const tone = { strength: "green", gap: "amber", general: "slate" } as const;
+  return (
+    <Modal open onClose={onClose} title="Interview preparation" wide footer={<Button variant="secondary" onClick={onClose}>Close</Button>}>
+      <AIGate>
+        {() => (
+          <div className="space-y-4">
+            <p className="text-sm text-muted">Likely questions based on this job's requirements and how your profile matches them. For gaps, prepare an honest answer — never claim experience you don't have.</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button icon={<Sparkles className="h-4 w-4" />} loading={running} onClick={run}>{qs ? "Generate again" : "Generate questions"}</Button>
+              <DataPreviewButton action="interview" params={{ job_analysis_id: analysisId }} />
+            </div>
+            {err && <Alert>{err}</Alert>}
+            {qs && (
+              <ol className="space-y-3">
+                {qs.map((q, i) => (
+                  <li key={i} className="rounded-lg border border-line p-3 text-sm">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-medium">{i + 1}. {q.question}</p>
+                      <Badge tone={tone[q.kind]}>{q.kind}</Badge>
+                    </div>
+                    {q.why && <p className="mt-1 text-muted">Why they may ask: {q.why}</p>}
+                    {q.prepare && <p className="mt-1">Prepare: {q.prepare}</p>}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+        )}
+      </AIGate>
+    </Modal>
+  );
+}
 
 export function ApplicationPackPage() {
   const { applicationId = "" } = useParams();
@@ -20,6 +74,8 @@ export function ApplicationPackPage() {
   const [notes, setNotes] = useState<string | null>(null);
   const [newLetter, setNewLetter] = useState(false);
   const [showJd, setShowJd] = useState(false);
+  const [prepFor, setPrepFor] = useState<string | null>(null);
+  const { me } = useAuth();
   useEffect(() => { if (pack.data && notes === null) setNotes(pack.data.application.notes); }, [pack.data, notes]);
 
   const refresh = () => {
@@ -122,7 +178,12 @@ export function ApplicationPackPage() {
               <div key={x.id} className="mt-3 rounded-lg border border-line p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Link to={`/app/job-match?id=${x.id}`} className="text-sm font-medium hover:text-brand-700">Analysis of {shortDate(x.created_at)}</Link>
-                  <span className="text-sm"><strong>{x.coverage}%</strong> <span className="text-muted">content coverage</span></span>
+                  <span className="flex items-center gap-3 text-sm">
+                    <span><strong>{x.coverage}%</strong> <span className="text-muted">content coverage</span></span>
+                    {me?.ai_available && (
+                      <Button size="sm" variant="ghost" icon={<MessageSquareText className="h-4 w-4" />} onClick={() => setPrepFor(x.id)}>Interview prep</Button>
+                    )}
+                  </span>
                 </div>
                 {x.gaps.length > 0 && (
                   <div className="mt-2">
@@ -166,6 +227,7 @@ export function ApplicationPackPage() {
           </Card>
         </div>
       </div>
+      {prepFor && <InterviewPrepModal analysisId={prepFor} onClose={() => setPrepFor(null)} />}
       {newLetter && <NewCoverLetterModal open applicationId={applicationId} onClose={() => setNewLetter(false)} />}
     </div>
   );

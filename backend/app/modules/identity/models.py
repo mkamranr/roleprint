@@ -66,5 +66,10 @@ class UserSettings(UUIDPk, Timestamps, Base):
     language: Mapped[str] = mapped_column(String(10), default="en-US", nullable=False)
     ai_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     redact_contact_for_ai: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Selected provider: "" (installation default), "env", or a provider id. Consent is recorded per provider
+    # because sending data to a hosted API and to a local model are different decisions.
+    ai_provider_ref: Mapped[str] = mapped_column(String(60), default="", nullable=False)
+    ai_consent_ref: Mapped[str] = mapped_column(String(60), default="", nullable=False)
+    ai_consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     user: Mapped[User] = relationship(back_populates="settings")

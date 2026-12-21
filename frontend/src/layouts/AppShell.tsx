@@ -10,6 +10,7 @@ import {
   Menu,
   Network,
   Settings,
+  ShieldCheck,
   Sparkles,
   SquareCheckBig,
   User,
@@ -21,7 +22,7 @@ import { Button, Logo, useToast } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
-const NAV = [
+const NAV: { to: string; label: string; icon: typeof User; end?: boolean }[] = [
   { to: "/app", label: "Dashboard", icon: LayoutDashboard, end: true },
   { to: "/app/profile", label: "My Career Profile", icon: User },
   { to: "/app/resumes", label: "My Resumes", icon: FileText },
@@ -44,13 +45,15 @@ function initials(name: string, email: string) {
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const toast = useToast();
+  const { me } = useAuth();
+  const nav = me?.user.role === "admin" ? [...NAV, { to: "/app/admin", label: "Admin Console", icon: ShieldCheck, end: false }] : NAV;
   return (
     <div className="flex h-full flex-col">
       <div className="px-5 pb-6 pt-5">
         <Logo />
       </div>
       <nav className="flex-1 space-y-1 px-3" aria-label="Main">
-        {NAV.map(({ to, label, icon: Icon, end }) => (
+        {nav.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
             to={to}

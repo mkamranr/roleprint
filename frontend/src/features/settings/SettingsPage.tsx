@@ -6,7 +6,9 @@ import { Alert, Button, Card, InputField, Modal, PageHeader, SelectField, useToa
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { CAREER_STAGES, COUNTRIES, LANGUAGES, ROLE_FAMILIES } from "@/lib/reference";
-import type { Me } from "@/lib/types";
+import type { AIStatus, Me } from "@/lib/types";
+import { AI_STATUS_KEY, ConsentCard, useAIStatus } from "@/features/ai/AIAssist";
+import { ProviderManager } from "@/features/ai/ProviderManager";
 
 function Section({ icon, title, desc, children }: { icon: ReactNode; title: string; desc: string; children: ReactNode }) {
   return (
@@ -28,6 +30,73 @@ function download(filename: string, data: unknown) {
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+function AISettings({ onMe }: { onMe: (m: Me) => void }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const st = useAIStatus();
+  const prefs = useMutation({
+    mutationFn: (body: Record<string, unknown>) => api.patch<AIStatus>("/ai/preferences", body),
+    onMutate: (body) => {
+      // Reflect checkbox changes immediately; the server response replaces this.
+      const prev = qc.getQueryData<AIStatus>(AI_STATUS_KEY);
+      if (prev) {
+        qc.setQueryData<AIStatus>(AI_STATUS_KEY, {
+          ...prev,
+          ...(body.enabled !== undefined ? { enabled: Boolean(body.enabled) } : {}),
+          ...(body.redact_contact !== undefined ? { redact_contact: Boolean(body.redact_contact) } : {}),
+        });
+      }
+      return { prev };
+    },
+    onSuccess: async (s) => {
+      qc.setQueryData(AI_STATUS_KEY, s);
+      onMe(await api.get<Me>("/me"));
+    },
+    onError: (e, _body, ctx) => {
+      if (ctx?.prev) qc.setQueryData(AI_STATUS_KEY, ctx.prev);
+      toast(errorMessage(e), "error");
+    },
+  });
+  const withdraw = useMutation({
+    mutationFn: () => api.delete<AIStatus>("/ai/consent"),
+    onSuccess: (s) => { qc.setQueryData(AI_STATUS_KEY, s); toast("Consent withdrawn. AI assistance is off."); },
+  });
+  if (!st.data) return st.isError ? <Alert>{errorMessage(st.error)}</Alert> : null;
+  const s = st.data;
+  return (
+    <div className="space-y-4 text-sm">
+      <label className="flex items-center gap-2">
+        <input type="checkbox" className="h-4 w-4" checked={s.enabled} onChange={(e) => prefs.mutate({ enabled: e.target.checked })} />
+        Enable AI-assisted suggestions
+      </label>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" className="h-4 w-4" checked={s.redact_contact} onChange={(e) => prefs.mutate({ redact_contact: e.target.checked })} />
+        Remove my name, email, phone and location before anything is sent to an AI provider
+      </label>
+      {s.providers.length > 0 ? (
+        <SelectField label="Provider" value={s.selected?.ref ?? ""} onChange={(e) => prefs.mutate({ provider_ref: e.target.value })}
+          hint="Changing provider asks for your consent again."
+          options={s.providers.map((p) => ({ value: p.ref, label: `${p.label} · ${p.model}${p.scope === "user" ? " (yours)" : " (shared)"}` }))} />
+      ) : <p className="text-muted">No provider is available yet{s.allow_user_providers ? " — add your own below." : ". Ask your administrator to add one."}</p>}
+      {s.enabled && s.selected && !s.consented && <ConsentCard status={s} />}
+      {s.consented && (
+        <p className="flex flex-wrap items-center gap-2 text-muted">You've agreed to use {s.selected?.label}. {s.used_today}/{s.daily_limit} requests used today.
+          <button className="font-medium text-brand-700" onClick={() => withdraw.mutate()}>Withdraw consent</button></p>
+      )}
+      {s.allow_user_providers && (
+        <div className="border-t border-line pt-4">
+          <p className="font-medium">Your own providers</p>
+          <p className="mb-3 text-muted">Use a model running on your machine (Ollama, LM Studio, vLLM, llama.cpp) or your own API key for OpenRouter, OpenAI, Anthropic, Groq and others.</p>
+          <ProviderManager basePath="/ai/providers" presets={s.presets} emptyText="You haven't added a provider."
+            privateNote={s.allow_private_endpoints
+              ? "Local addresses such as http://localhost:11434/v1 are allowed. In Docker, use http://host.docker.internal:11434/v1."
+              : "Local/private addresses are disabled for personal providers here; an administrator can add them as shared providers."} />
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function SettingsPage() {
@@ -107,23 +176,14 @@ export function SettingsPage() {
         <Button className="mt-4" loading={savePrefs.isPending} onClick={() => savePrefs.mutate(prefs)}>Save preferences</Button>
       </Section>
 
-      <Section icon={<Bot className="h-4 w-4 text-brand-600" />} title="AI assistance" desc="Optional. Roleprint works fully without AI.">
-        {me.ai_available ? (
-          <div className="space-y-3 text-sm">
-            <label className="flex items-center gap-2">
-              <input type="checkbox" className="h-4 w-4" checked={me.settings.ai_enabled} onChange={(e) => savePrefs.mutate({ ai_enabled: e.target.checked })} />
-              Enable AI-assisted suggestions
-            </label>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" className="h-4 w-4" checked={me.settings.redact_contact_for_ai} onChange={(e) => savePrefs.mutate({ redact_contact_for_ai: e.target.checked })} />
-              Remove my name, email, phone and address before anything is sent to an AI provider
-            </label>
-          </div>
-        ) : (
-          <Alert tone="blue">AI features are turned off on this installation. Editing, templates, quality checks and exports all work without AI.</Alert>
-        )}
-        <p className="mt-3 text-xs text-muted">Your resume content is never used to train AI models. AI suggestions always need your approval before they change anything.</p>
-      </Section>
+      <div id="ai">
+        <Section icon={<Bot className="h-4 w-4 text-brand-600" />} title="AI assistance" desc="Optional. Roleprint works fully without AI.">
+          {me.ai_available ? <AISettings onMe={setMe} /> : (
+            <Alert tone="blue">AI features are turned off on this installation. Editing, templates, quality checks and exports all work without AI.</Alert>
+          )}
+          <p className="mt-3 text-xs text-muted">AI suggestions always need your approval before they change anything. Roleprint never sends your data anywhere unless you ask for a suggestion.</p>
+        </Section>
+      </div>
 
       <Section icon={<Download className="h-4 w-4 text-brand-600" />} title="Your data" desc="Export everything at any time — free, always.">
         <div className="flex flex-wrap gap-2">

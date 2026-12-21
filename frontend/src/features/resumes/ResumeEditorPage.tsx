@@ -29,6 +29,7 @@ import { COUNTRIES, countryFlag } from "@/lib/reference";
 import type { ExportResult, Resume, ResumeContent, ResumeStyle, SectionType, Template } from "@/lib/types";
 import { CountryPanel } from "./CountryPanel";
 import { QualityPanel } from "./QualityPanel";
+import { AIPanel } from "./AIPanel";
 import { useTemplates } from "./CreateResumeModal";
 import { ExportModal } from "./ExportModal";
 import { HeaderEditor, SectionEditor } from "./SectionEditor";
@@ -229,7 +230,7 @@ export function ResumeEditorPage() {
   const templatesQ = useTemplates();
   const ed = useResumeDraft(resumeQ.data);
   const [selected, setSelected] = useState<string>("summary");
-  const [rightTab, setRightTab] = useState<"content" | "design" | "country" | "quality">("content");
+  const [rightTab, setRightTab] = useState<"content" | "design" | "country" | "quality" | "ai">("content");
   const [mobileTab, setMobileTab] = useState<"sections" | "edit" | "preview">("edit");
   // Preview zoom: fits the available width until the user picks a zoom level manually.
   const [userZoom, setUserZoom] = useState<number | null>(null);
@@ -493,14 +494,17 @@ export function ResumeEditorPage() {
   const rightPanel = (
     <div className="p-4">
       <div className="mb-4 flex rounded-lg bg-slate-100 p-1 text-sm" role="tablist">
-        {(["content", "design", "country", "quality"] as const).map((t) => (
+        {(["content", "design", "country", "quality", "ai"] as const).map((t) => (
           <button key={t} role="tab" aria-selected={rightTab === t} onClick={() => setRightTab(t)}
             className={clsx("flex-1 rounded-md py-1.5 font-medium capitalize", rightTab === t ? "bg-white shadow-sm" : "text-muted")}>
-            {t}
+            {t === "ai" ? "AI" : t}
           </button>
         ))}
       </div>
-      {rightTab === "content" ? contentPanel : rightTab === "design" ? designPanel : rightTab === "quality" ? (
+      {rightTab === "content" ? contentPanel : rightTab === "design" ? designPanel : rightTab === "ai" ? (
+        <AIPanel resumeId={resumeId} sections={sections} targetCountry={draft.target_country} flush={ed.flush}
+          onApplied={(r) => { ed.reset(r); qc.setQueryData(["resume", resumeId], r); qc.invalidateQueries({ queryKey: ["resume", resumeId, "versions"] }); }} />
+      ) : rightTab === "quality" ? (
         <QualityPanel resumeId={resumeId} flush={ed.flush}
           onSelectSection={(id) => { setSelected(id === "header" ? HEADER_ID : id); setRightTab("content"); }} />
       ) : (

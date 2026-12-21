@@ -22,12 +22,13 @@ editable **DOCX** files that are re-validated after export.
 | Quality Lab | Content, dates, headings, layout risk, repetition, readability, evidence, country conventions and job-keyword checks; on-demand text extraction check and plain-text preview. No "ATS score" is ever claimed |
 | Cover letters | Starter drafts built only from confirmed Career DNA facts (every quoted fact listed), `[placeholders]` for what only you can write, export blocked until they're replaced; autosaving editor with live preview; PDF and DOCX export styled to match a resume template |
 | Application Pack | One page per application: resume with a pinned immutable version (and a warning if it changed since), cover letters, job description snapshot, match analyses with gaps to prepare for, country conventions, private notes and status history |
+| Optional AI | Off by default. OpenAI-compatible endpoints (OpenRouter, OpenAI, Groq, Together, Mistral, DeepSeek, and local Ollama / LM Studio / vLLM / llama.cpp) and Anthropic; shared providers in the Admin Console or users' own; encrypted keys, consent, contact redaction, "what will be sent" preview, strict JSON schemas, factuality flags, approval before anything changes, quotas and audit — see [docs/ai.md](docs/ai.md) |
 | Tracking | Application tracker and dashboard |
 | Privacy | Ownership checks on every resource, private file storage, audit log with redaction, account data export and permanent deletion |
-| Ops | `/health/live`, `/health/ready`, admin diagnostics, Docker Compose stack with Nginx + PostgreSQL |
+| Ops | `/health/live`, `/health/ready`, Admin Console (system health, AI configuration, audit trail), Docker Compose stack with Nginx + PostgreSQL |
 
-Everything above is deterministic and runs without any AI provider. Planned next: optional AI writing
-assistance (off by default), admin editing of Country Lens packs and background export jobs.
+Everything except the optional AI row is deterministic and runs without any AI provider. Planned next:
+admin editing of Country Lens packs and background export jobs.
 
 ## Tech stack
 

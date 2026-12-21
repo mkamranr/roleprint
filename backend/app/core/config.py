@@ -37,7 +37,21 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_from_address: str = ""
 
+    # AI is optional and off by default. AI_ENABLED is the installation-wide master switch; providers,
+    # quotas and whether users may add their own providers are managed in the Admin console.
     ai_enabled: bool = False
+    ai_provider: str = ""  # optional bootstrap provider: openai_compatible | anthropic
+    ai_base_url: str = ""
+    ai_model: str = ""
+    ai_api_key: str = ""
+    ai_timeout_seconds: int = 60
+    ai_max_output_tokens: int = 1500
+    ai_user_daily_limit: int = 50
+    ai_global_daily_limit: int = 2000
+    ai_allow_user_providers: bool = True
+    # Allow user-added providers on loopback/private networks (e.g. Ollama on the same host).
+    # Admin-configured providers may always use private addresses.
+    ai_allow_private_endpoints: bool = False
 
     max_upload_mb: int = 5
     import_max_pdf_pages: int = 10

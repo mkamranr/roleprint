@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import get_db
+from app.modules.ai import service as ai_service
+from app.modules.ai.models import AIUsage
 from app.modules.identity import service
 from app.modules.identity.deps import AuthContext, client_key, current_user, get_auth
 from app.modules.identity.models import User, UserSession, UserSettings
@@ -52,7 +54,7 @@ def _me(db: Session, user: User, sess: UserSession) -> MeOut:
         user=_user_out(user),
         settings=SettingsOut.model_validate(_ensure_settings(db, user)),
         csrf_token=sess.csrf_token,
-        ai_available=get_settings().ai_enabled,
+        ai_available=ai_service.ai_active(db),
     )
 
 
@@ -152,7 +154,7 @@ def patch_settings(body: SettingsPatch, ctx: AuthContext = Depends(get_auth), db
         user.full_name = data.pop("full_name") or ""
     if "country_code" in data and data["country_code"] is not None:
         data["country_code"] = data["country_code"].upper()
-    if data.get("ai_enabled") and not get_settings().ai_enabled:
+    if data.get("ai_enabled") and not ai_service.ai_active(db):
         data["ai_enabled"] = False  # AI cannot be enabled per-user while globally disabled
     for k, v in data.items():
         if v is not None:
@@ -180,6 +182,12 @@ def export_account(user: User = Depends(current_user), db: Session = Depends(get
         "imports": export_imports_json(db, user.id),
         "job_analyses": export_analyses_json(db, user.id),
         "cover_letters": export_letters_json(db, user.id),
+        "ai": {
+            "providers": [ai_service.provider_out(p) for p in ai_service.list_providers(db, scope="user", owner_id=user.id)],
+            "usage": [{"action": u.action, "status": u.status, "provider_kind": u.provider_kind, "model": u.model,
+                       "created_at": u.created_at.isoformat()}
+                      for u in db.scalars(select(AIUsage).where(AIUsage.owner_id == user.id))],
+        },
         "applications": [
             {"company": a.company, "role": a.role, "country_code": a.country_code, "status": a.status,
              "applied_on": a.applied_on, "job_description": a.job_description, "notes": a.notes,

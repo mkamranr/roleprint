@@ -552,3 +552,92 @@ export interface ApplicationPack {
   analyses: (JobAnalysisSummary & { gaps: string[] })[];
   country: { code: string; name: string; doc_label: string; paper: string; spelling: string } | null;
 }
+
+/* ---------------------------------------------------------------- optional AI */
+export type AIKind = "openai_compatible" | "anthropic";
+
+export interface AIPreset {
+  key: string;
+  label: string;
+  kind: AIKind;
+  base_url: string;
+  model_hint: string;
+  needs_key: boolean;
+  local: boolean;
+  json_mode: boolean;
+}
+
+export interface AIProvider {
+  id: string;
+  scope: "global" | "user";
+  label: string;
+  kind: AIKind;
+  base_url: string;
+  model: string;
+  has_key: boolean;
+  key_hint: string;
+  timeout_seconds: number;
+  max_output_tokens: number;
+  temperature: number;
+  json_mode: boolean;
+  enabled: boolean;
+  updated_at: string;
+}
+
+export interface AIChoice {
+  ref: string;
+  label: string;
+  kind: AIKind;
+  model: string;
+  scope: "global" | "user";
+}
+
+export interface AIStatus {
+  available: boolean;
+  enabled: boolean;
+  redact_contact: boolean;
+  allow_user_providers: boolean;
+  allow_private_endpoints: boolean;
+  providers: AIChoice[];
+  selected: { ref: string; label: string; kind: AIKind; model: string; base_url: string } | null;
+  consented: boolean;
+  used_today: number;
+  daily_limit: number;
+  presets: AIPreset[];
+}
+
+export interface AIPolicy {
+  installation_enabled: boolean;
+  enabled: boolean;
+  allow_user_providers: boolean;
+  user_daily_limit: number;
+  global_daily_limit: number;
+  allow_private_endpoints: boolean;
+}
+
+export type AIAction = "summary" | "bullets" | "tailor" | "country" | "cover_letter" | "interview";
+
+export interface AITextSuggestion {
+  section_id?: string;
+  item_id?: string;
+  item_label?: string;
+  index?: number;
+  original: string;
+  text: string;
+  rationale: string;
+  requirement?: string;
+  flags: string[];
+}
+
+export interface AIRunResult<T = unknown> {
+  action: AIAction;
+  provider: { label: string; model: string };
+  result: T;
+}
+
+export interface AIPreview {
+  action: AIAction;
+  provider: { label: string; model: string; kind: AIKind } | null;
+  data: unknown;
+  redacted: boolean;
+}

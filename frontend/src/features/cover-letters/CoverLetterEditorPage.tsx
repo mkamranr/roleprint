@@ -1,11 +1,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { ArrowDown, ArrowLeft, ArrowUp, Check, FileDown, Loader2, Plus, Quote, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Check, FileDown, Loader2, Plus, Quote, Sparkles, Trash2, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Alert, Button, Card, InputField, PageLoader, SelectField, useToast } from "@/components/ui";
+import { Alert, Button, Card, InputField, Modal, PageLoader, SelectField, useToast } from "@/components/ui";
 import { ApiError, api, download, errorMessage } from "@/lib/api";
-import type { CoverLetter, CoverLetterContent } from "@/lib/types";
+import { useAuth } from "@/lib/auth";
+import type { AIRunResult, AITextSuggestion, CoverLetter, CoverLetterContent } from "@/lib/types";
+import { AIGate, AskUser, DataPreviewButton, SuggestionReview, applyError, type ApprovedChange } from "@/features/ai/AIAssist";
 import { useTemplates } from "@/features/resumes/CreateResumeModal";
 
 const PLACEHOLDER = /\[[^\]\n]{3,}\]/g;
@@ -40,8 +42,61 @@ function Preview({ c, accent, serif }: { c: CoverLetterContent; accent: string; 
   );
 }
 
+/** Ask the configured model to improve paragraph wording; nothing changes until the user approves. */
+function LetterAIModal({ letterId, onClose, onApplied }: { letterId: string; onClose: () => void; onApplied: (r: CoverLetter) => void }) {
+  const toast = useToast();
+  const [result, setResult] = useState<{ suggestions: AITextSuggestion[]; ask_user: string[] } | null>(null);
+  const [running, setRunning] = useState(false);
+  const [err, setErr] = useState("");
+  const [applying, setApplying] = useState(false);
+  const run = async () => {
+    setRunning(true); setErr("");
+    try {
+      const r = await api.post<AIRunResult<{ suggestions: AITextSuggestion[]; ask_user: string[] }>>("/ai/actions/cover_letter", { cover_letter_id: letterId });
+      setResult(r.result);
+    } catch (e) { setErr(errorMessage(e)); } finally { setRunning(false); }
+  };
+  const apply = async (changes: ApprovedChange[], confirm: boolean) => {
+    setApplying(true);
+    try {
+      const current = await api.get<CoverLetter>(`/cover-letters/${letterId}`);
+      const r = await api.post<CoverLetter>(`/ai/apply/cover-letter/${letterId}`, {
+        lock_version: current.lock_version, confirm_flagged: confirm,
+        changes: changes.map(({ suggestion: s, text }) => ({ index: s.index, original: s.original, text })),
+      });
+      onApplied(r);
+      toast("Suggestions applied.");
+      onClose();
+    } catch (e) { toast(applyError(e), "error"); } finally { setApplying(false); }
+  };
+  return (
+    <Modal open onClose={onClose} title="Improve wording with AI" wide footer={<Button variant="secondary" onClick={onClose}>Close</Button>}>
+      <AIGate>
+        {() => (
+          <div className="space-y-4">
+            <p className="text-sm text-muted">The assistant rewords your paragraphs using only facts already in the letter and your Career DNA. [Placeholders] are kept for you to fill in.</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button icon={<Sparkles className="h-4 w-4" />} loading={running} onClick={run}>{result ? "Try again" : "Get suggestions"}</Button>
+              <DataPreviewButton action="cover_letter" params={{ cover_letter_id: letterId }} />
+            </div>
+            {err && <Alert>{err}</Alert>}
+            {result && (
+              <>
+                <SuggestionReview suggestions={result.suggestions} applying={applying} onApply={apply} labelFor={(s) => `Paragraph ${(s.index ?? 0) + 1}`} />
+                <AskUser questions={result.ask_user} />
+              </>
+            )}
+          </div>
+        )}
+      </AIGate>
+    </Modal>
+  );
+}
+
 export function CoverLetterEditorPage() {
   const { letterId = "" } = useParams();
+  const { me } = useAuth();
+  const [aiOpen, setAiOpen] = useState(false);
   const qc = useQueryClient();
   const toast = useToast();
   const q = useQuery({ queryKey: ["cover-letter", letterId], queryFn: () => api.get<CoverLetter>(`/cover-letters/${letterId}`) });
@@ -104,6 +159,21 @@ export function CoverLetterEditorPage() {
     return () => window.removeEventListener("beforeunload", handler);
   }, [status]);
 
+  const flushLetter = async () => {
+    if (saving.current) await saving.current;
+    if (status === "dirty" || status === "error") await save();
+  };
+  const loadFromServer = (r: CoverLetter) => {
+    const d = { title: r.title, template_slug: r.template_slug, content: r.content };
+    lock.current = r.lock_version;
+    draftRef.current = d;
+    rev.current += 1;
+    setDraft(d);
+    setStatus("saved");
+    qc.setQueryData(["cover-letter", letterId], r);
+    qc.invalidateQueries({ queryKey: ["cover-letters"] });
+  };
+
   const doExport = async (fmt: "pdf" | "docx") => {
     setExporting(fmt);
     try {
@@ -144,6 +214,9 @@ export function CoverLetterEditorPage() {
             : status === "saved" ? <><Check className="h-4 w-4 text-emerald-600" aria-hidden /> All changes saved</>
               : status === "dirty" ? "Unsaved changes" : status === "conflict" ? "Edited elsewhere — reload" : "Save failed"}
         </span>
+        {me?.ai_available && (
+          <Button variant="soft" icon={<Sparkles className="h-4 w-4" />} onClick={async () => { await flushLetter(); setAiOpen(true); }}>Improve with AI</Button>
+        )}
         <Button variant="secondary" icon={<FileDown className="h-4 w-4" />} loading={exporting === "docx"} disabled={!!exporting} onClick={() => doExport("docx")}>DOCX</Button>
         <Button icon={<FileDown className="h-4 w-4" />} loading={exporting === "pdf"} disabled={!!exporting} onClick={() => doExport("pdf")}>Export PDF</Button>
       </div>
@@ -227,6 +300,7 @@ export function CoverLetterEditorPage() {
           <Preview c={c} accent={tpl?.style.accent ?? "#1D4ED8"} serif={tpl?.style.font === "serif"} />
         </section>
       </div>
+      {aiOpen && <LetterAIModal letterId={letterId} onClose={() => setAiOpen(false)} onApplied={loadFromServer} />}
     </div>
   );
 }
