@@ -15,6 +15,7 @@
   <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL 16">
   <img src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white" alt="Docker Compose">
   <img src="https://img.shields.io/badge/AI-optional-8A2BE2" alt="AI optional">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
 </p>
 
 Roleprint is a self-hosted career-document platform. You build one evidence-based **Career DNA** profile. From it you create tailored resumes and cover letters for different roles and countries, then export them as text-based **PDF** and editable **DOCX** files. Every exported file is checked after export to confirm its text can be read back.
@@ -155,3 +156,9 @@ Run the tests with `pytest` in `backend/` and `npm run build` in `frontend/`.
 - [Operations runbook](docs/operations.md): backups, monitoring, upgrades, rollback
 - [AI configuration](docs/ai.md)
 - [Changelog](CHANGELOG.md)
+
+## License
+
+Roleprint is released under the [MIT License](LICENSE). Copyright © 2026 mkamranr.
+
+Third-party dependencies keep their own licenses. In particular, [PyMuPDF](https://pymupdf.readthedocs.io/), used to read PDFs during import and export checks, is available under AGPL-3.0 or a commercial license from Artifex. If you distribute Roleprint or offer it as a network service, make sure your use of PyMuPDF meets one of those licenses.
