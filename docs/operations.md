@@ -257,7 +257,7 @@ Versioning follows SemVer. `APP_VERSION` (backend `config.py`), the `ROLEPRINT_V
    - Run `alembic upgrade head`.
    - Smoke test: register, import, edit, export PDF and DOCX, run a job match, write a cover letter. If AI is used, run one action against the staging provider.
    - Run the load test.
-4. **Tag.** `git tag -a vX.Y.Z -m "Roleprint X.Y.Z" && git push origin vX.Y.Z`
+4. **Tag.** `git tag -a vX.Y.Z -m "Roleprint X.Y.Z" && git push origin vX.Y.Z`. The tag triggers `.github/workflows/release.yml`, which publishes `ghcr.io/mkamranr/roleprint-api` and `ghcr.io/mkamranr/roleprint-proxy` (tags `X.Y.Z`, `X.Y` and `latest`) and creates the GitHub release.
 5. **Deploy to production** (section 7).
 6. **Announce.** Post the changelog entry, including any action users need to take.
 
@@ -270,7 +270,7 @@ cd /opt/roleprint
 docker compose exec api python -m app.cli backup          # 1. pre-upgrade backup (copy it off-host)
 git fetch --tags && git checkout vX.Y.Z                    # 2. new release
 sed -i 's/^ROLEPRINT_VERSION=.*/ROLEPRINT_VERSION=X.Y.Z/' .env
-docker compose build                                       # 3. build new images; old tags stay on the host
+docker compose pull api proxy                              # 3. fetch the published images (or: docker compose build)
 docker compose up -d                                       # 4. recreate containers
 docker compose exec api alembic upgrade head               # 5. migrate
 curl -fsS https://<host>/health/ready                      # 6. verify, then smoke test

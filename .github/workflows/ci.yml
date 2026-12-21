@@ -69,17 +69,9 @@ jobs:
         run: |
           docker build -t roleprint/api:ci ./backend
           docker build -t roleprint/web:ci -f deploy/nginx/Dockerfile .
-      - name: Scan API image
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: roleprint/api:ci
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
-      - name: Scan web image
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: roleprint/web:ci
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
+      - name: Scan images (Trivy, fixable HIGH/CRITICAL)
+        run: |
+          for img in roleprint/api:ci roleprint/web:ci; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.67.2 \
+              image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress "$img"
+          done

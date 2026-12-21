@@ -1,27 +1,46 @@
 # Browser checks
 
-These scripts run against a running Roleprint instance: either local dev (`npm run dev` plus uvicorn) or a staging stack. Point them at an account that has some data, for example the `seed-demo` account.
+Automated accessibility and cross-browser checks that run against a running Roleprint instance (local dev or staging).
+
+| Script | What it checks |
+| --- | --- |
+| `npm run a11y` | Runs [axe-core](https://github.com/dequelabs/axe-core) WCAG 2.0, 2.1 and 2.2 A/AA rules on every page. Exits with code 1 on any violation. |
+| `npm run smoke` | Loads every page in Chromium, Firefox and WebKit on desktop, phone and tablet viewports. |
+
+## Setup
 
 ```bash
 cd e2e
 npm install
-npm run install-browsers          # Chromium, Firefox and WebKit builds for Playwright
-
-# Accessibility: axe-core WCAG 2.0/2.1/2.2 A + AA rules on every page. Exits 1 on any violation.
-BASE_URL=http://localhost:5173 E2E_EMAIL=demo@example.com E2E_PASSWORD='Roleprint-demo-2026' \
-ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD='…' npm run a11y
-
-# Cross-browser and mobile smoke test: Chromium, Firefox and WebKit on desktop, phone and tablet viewports.
-BASE_URL=http://localhost:5173 E2E_EMAIL=demo@example.com E2E_PASSWORD='Roleprint-demo-2026' npm run smoke
+npm run install-browsers
 ```
 
-Set `BROWSER_CHANNEL=chrome` or `BROWSER_CHANNEL=msedge` to run the Chromium checks in an installed Chrome or Edge.
+The app must be running, and you need an account with some data. The `seed-demo` account works well for this.
 
-Automated checks catch only some accessibility problems. Before a release, also do a short manual pass:
-- keyboard only: tab order, visible focus, modals trap and restore focus, Escape closes;
-- a screen reader (NVDA or VoiceOver): page titles and headings, form labels and errors, status messages;
-- 200% zoom and a 320 px wide window.
+## Usage
 
-Last results: 2026-12-21.
-- `a11y`: no violations on any page, including the editor tabs and the Admin Console.
-- `smoke`: all pages passed in Chromium desktop, Chromium on Pixel 7, Firefox, WebKit desktop, WebKit on iPhone 14 and WebKit on iPad Mini.
+```bash
+export BASE_URL=http://localhost:5173
+export E2E_EMAIL=demo@example.com
+export E2E_PASSWORD='Roleprint-demo-2026'
+
+npm run a11y
+npm run smoke
+```
+
+## Options
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `BASE_URL` | `http://localhost:5173` | App URL |
+| `E2E_EMAIL`, `E2E_PASSWORD` | demo account | Account used for signed-in pages |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | not set | Also audit the Admin Console (`a11y` only) |
+| `BROWSER_CHANNEL` | bundled Chromium | Set to `chrome` or `msedge` to use an installed browser |
+
+## Manual checks before a release
+
+Automated tools catch only some accessibility problems. Also check:
+
+- **Keyboard only:** tab order and visible focus; modals trap focus, restore it when closed, and close with Escape.
+- **Screen reader** (NVDA or VoiceOver): page titles, headings, form labels and errors, and status messages.
+- **Zoom and narrow screens:** 200% zoom and a 320 px wide window.

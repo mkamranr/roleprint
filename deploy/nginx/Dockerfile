@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # ---------- build the React frontend ----------
-FROM node:20.18-alpine AS web
+FROM node:20-alpine AS web
 WORKDIR /web
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -8,7 +8,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # ---------- serve static files and proxy the API (runs as non-root on :8080) ----------
-FROM nginxinc/nginx-unprivileged:1.27-alpine
+FROM nginxinc/nginx-unprivileged:stable-alpine
 COPY deploy/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY --from=web /web/dist /usr/share/nginx/html
 EXPOSE 8080

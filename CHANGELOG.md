@@ -4,6 +4,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-21
+
 ### Added
 - Launch hardening:
   - automated tenant-isolation sweep across every ID-bearing API route;
@@ -21,6 +23,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   - `pip-audit`;
   - frontend build and `npm audit`;
   - Docker image builds with a Trivy vulnerability scan.
+- Release workflow: version tags publish multi-architecture (amd64 and arm64) Docker images to GitHub Container Registry (`ghcr.io/mkamranr/roleprint-api`, `ghcr.io/mkamranr/roleprint-proxy`) and create the GitHub release.
 - Load-test script and document-size tests. Browser accessibility (axe-core) and cross-browser and mobile smoke checks in `e2e/`.
 - Operations runbook: backups, restore, monitoring and alerts, capacity, release, upgrade, rollback and incidents.
 
@@ -29,6 +32,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - Mobile layout fixes: no sideways scrolling on the dashboard or the applications list.
 - The API worker count is set by `WEB_CONCURRENCY` (default 2).
 - `backup` writes to `<STORAGE_ROOT>/backups` by default.
+- Docker Compose now uses the published GHCR image names, so `docker compose pull` works without building locally. Base images follow patched tags (`python:3.12-slim-bookworm`, `nginx-unprivileged:stable-alpine`, `postgres:16-alpine`, `redis:7-alpine`).
 - Minimum versions for transitive dependencies with known vulnerabilities (Pillow and dnspython) on Python 3.11 and later.
 
 ## [0.1.0]

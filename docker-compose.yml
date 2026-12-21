@@ -15,7 +15,7 @@ services:
     build:
       context: .
       dockerfile: deploy/nginx/Dockerfile
-    image: roleprint/proxy:${ROLEPRINT_VERSION:-0.1.0}
+    image: ghcr.io/mkamranr/roleprint-proxy:${ROLEPRINT_VERSION:-0.2.0}
     ports:
       - "${HTTP_PORT:-8080}:8080"
     depends_on:
@@ -30,7 +30,7 @@ services:
   api:
     build:
       context: ./backend
-    image: roleprint/api:${ROLEPRINT_VERSION:-0.1.0}
+    image: ghcr.io/mkamranr/roleprint-api:${ROLEPRINT_VERSION:-0.2.0}
     env_file: .env
     environment:
       <<: *backend-env
@@ -56,7 +56,7 @@ services:
         limits: { cpus: "1.50", memory: 1G }
 
   db:
-    image: postgres:16.6-alpine
+    image: postgres:16-alpine
     environment:
       POSTGRES_DB: roleprint
       POSTGRES_USER: roleprint
@@ -75,7 +75,7 @@ services:
         limits: { cpus: "1.00", memory: 1G }
 
   redis:
-    image: redis:7.4-alpine
+    image: redis:7-alpine
     profiles: ["full"]
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
@@ -91,7 +91,7 @@ services:
   worker:
     build:
       context: ./backend
-    image: roleprint/api:${ROLEPRINT_VERSION:-0.1.0}
+    image: ghcr.io/mkamranr/roleprint-api:${ROLEPRINT_VERSION:-0.2.0}
     profiles: ["full"]
     command: ["python", "-m", "app.workers.run"]
     env_file: .env

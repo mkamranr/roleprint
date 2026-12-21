@@ -15,7 +15,7 @@ class Settings(BaseSettings):
 
     app_env: str = "development"
     app_name: str = "Roleprint"
-    app_version: str = "0.1.0"
+    app_version: str = "0.2.0"
     app_secret_key: str = "dev-insecure-secret-key-change-me-0000000000"
     app_encryption_key: str = "dev-insecure-encryption-key-change-me-00000"
     public_base_url: str = "http://localhost:5173"

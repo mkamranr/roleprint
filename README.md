@@ -7,6 +7,12 @@
 <p align="center"><strong>One career profile. Every resume you need.</strong></p>
 
 <p align="center">
+  <a href="https://github.com/mkamranr/roleprint/actions/workflows/ci.yml"><img src="https://github.com/mkamranr/roleprint/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/mkamranr/roleprint/actions/workflows/release.yml"><img src="https://github.com/mkamranr/roleprint/actions/workflows/release.yml/badge.svg" alt="Release"></a>
+  <a href="https://github.com/mkamranr/roleprint/releases/latest"><img src="https://img.shields.io/github/v/release/mkamranr/roleprint?sort=semver" alt="Latest release"></a>
+</p>
+
+<p align="center">
   <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12">
   <img src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white" alt="FastAPI">
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black" alt="React 19">
@@ -88,6 +94,8 @@ docker compose exec api alembic upgrade head
 docker compose exec api python -m app.cli create-admin --email you@example.com
 ```
 
+To use the prebuilt images from GitHub Container Registry instead of building, replace the first command with `docker compose pull api proxy && docker compose up -d`. `ROLEPRINT_VERSION` in `.env` selects the release.
+
 `create-admin` prompts for a password of at least 10 characters. For a local trial you can add a demo account with sample data: `docker compose exec api python -m app.cli seed-demo` (`demo@example.com` / `Roleprint-demo-2026`).
 
 ### 4. Verify
@@ -115,7 +123,7 @@ docker compose cp api:/app/data/backups/<file> ./       # copy a backup off the 
 docker compose down                                     # stop (data is kept)
 ```
 
-**Upgrade:** take a backup, `git pull`, then run `docker compose up -d --build` and `docker compose exec api alembic upgrade head`.
+**Upgrade:** take a backup, `git pull`, set `ROLEPRINT_VERSION` to the new release, then run `docker compose pull api proxy` (or `docker compose build`), `docker compose up -d` and `docker compose exec api alembic upgrade head`. Releases are listed on the [Releases page](https://github.com/mkamranr/roleprint/releases).
 
 ### Troubleshooting
 
