@@ -5,7 +5,9 @@ from app.modules.applications.router import router as applications_router
 from app.modules.dashboard.router import router as dashboard_router
 from app.modules.documents.router import router as documents_router
 from app.modules.identity.router import auth_router, me_router
+from app.modules.countries.router import router as countries_router
 from app.modules.imports.router import router as imports_router
+from app.modules.jobmatch.router import router as jobmatch_router
 from app.modules.profiles.router import router as profiles_router
 from app.modules.resumes.router import router as resumes_router
 from app.modules.templates.router import router as templates_router
@@ -17,6 +19,8 @@ for r in (
     dashboard_router,
     profiles_router,
     imports_router,
+    jobmatch_router,
+    countries_router,
     resumes_router,
     documents_router,
     templates_router,

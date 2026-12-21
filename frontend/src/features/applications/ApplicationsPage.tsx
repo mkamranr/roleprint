@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Briefcase, Pencil, Plus, Trash2 } from "lucide-react";
+import { Briefcase, FileSearch, Pencil, Plus, Trash2 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { useState, type FormEvent } from "react";
-import { Alert, Badge, Button, Card, EmptyState, InputField, Modal, PageHeader, PageLoader, SelectField, TextareaField } from "@/components/ui";
+import { Alert, Badge, Button, Card, EmptyState, InputField, Modal, PageHeader, PageLoader, SelectField, TextareaField, useToast } from "@/components/ui";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { shortDate } from "@/lib/format";
 import { APPLICATION_STATUS, COUNTRIES, countryFlag } from "@/lib/reference";
-import type { Application, ResumeSummary } from "@/lib/types";
+import type { Application, JobAnalysis, ResumeSummary } from "@/lib/types";
 
 type Draft = Omit<Application, "id" | "created_at" | "updated_at">;
 
@@ -70,6 +71,17 @@ export function ApplicationsPage() {
   const [editing, setEditing] = useState<Application | "new" | null>(null);
   const [filter, setFilter] = useState("all");
 
+  const navigate = useNavigate();
+  const toast = useToast();
+  const analyze = useMutation({
+    mutationFn: (id: string) => api.post<JobAnalysis>("/job-match/analyze", { application_id: id }),
+    onSuccess: (d) => {
+      qc.invalidateQueries({ queryKey: ["job-match", "list"] });
+      navigate(`/app/job-match?id=${d.id}`);
+    },
+    onError: (e) => toast(errorMessage(e), "error"),
+  });
+
   const remove = useMutation({
     mutationFn: (id: string) => api.delete(`/applications/${id}`),
     onSuccess: () => {
@@ -118,6 +130,12 @@ export function ApplicationsPage() {
                       <td className="px-4 py-3 text-muted">{a.applied_on ? shortDate(a.applied_on) : "—"}</td>
                       <td className="px-4 py-3">
                         <div className="flex justify-end gap-1">
+                          {a.job_description && (
+                            <Button size="sm" variant="soft" icon={<FileSearch className="h-4 w-4" />}
+                              loading={analyze.isPending && analyze.variables === a.id} onClick={() => analyze.mutate(a.id)}>
+                              Analyze match
+                            </Button>
+                          )}
                           <button className="rounded p-1.5 text-muted hover:bg-slate-100" onClick={() => setEditing(a)} aria-label={`Edit ${a.company}`}><Pencil className="h-4 w-4" /></button>
                           <button className="rounded p-1.5 text-muted hover:bg-red-50 hover:text-red-600" aria-label={`Delete ${a.company}`}
                             onClick={() => { if (confirm(`Delete the application for ${a.role} at ${a.company}?`)) remove.mutate(a.id); }}>

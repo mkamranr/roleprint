@@ -387,3 +387,98 @@ export interface ImportConfirmResult {
   added?: Record<string, number>;
   skipped?: Record<string, number>;
 }
+
+/* ------------------------------------------------------------------ Country Lens */
+export interface CountryRule {
+  key: string;
+  category: string;
+  severity: "info" | "warn";
+  title: string;
+  guidance: string;
+  source: string;
+  reviewed_on: string;
+}
+
+export interface CountryPack {
+  code: string;
+  name: string;
+  doc_label: string;
+  paper: "A4" | "Letter";
+  spelling: "en-US" | "en-GB";
+  date_format: string;
+  length: Record<string, string>;
+  section_order: SectionType[];
+  rules: CountryRule[];
+  local_fields: { key: string; label: string }[];
+}
+
+/* ------------------------------------------------------------------ Job Match */
+export type MatchStatus = "supported" | "partial" | "gap";
+
+export interface MatchEvidence {
+  kind: "experience" | "project" | "certification" | "education" | "skill" | "summary";
+  id: string;
+  label: string;
+  strength: "evidence" | "claim";
+  snippet: string;
+}
+
+export interface MatchRequirement {
+  id: string;
+  text: string;
+  priority: "required" | "preferred";
+  kind: "years" | "skill" | "degree" | "general";
+  terms: string[];
+  years: number | null;
+  degree: string | null;
+  status: MatchStatus;
+  evidence: MatchEvidence[];
+  term_status: Record<string, MatchStatus>;
+  explanation: string;
+}
+
+export interface MatchSuggestion {
+  id: string;
+  kind: string;
+  title: string;
+  detail: string;
+  why: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  payload: Record<string, any>;
+}
+
+export interface MatchResult {
+  coverage: {
+    score: number;
+    earned: number;
+    possible: number;
+    method: string;
+    label: string;
+    components: { id: string; priority: string; status: MatchStatus; weight: number; credit: number }[];
+  };
+  requirements: MatchRequirement[];
+  counts: Record<MatchStatus, number>;
+  keywords: { term: string; status: "evidenced" | "claimed" | "missing"; sources: string[] }[];
+  recommended_achievements: { experience_id: string; role: string; text: string; matched_terms: string[]; score: number }[];
+  profile_facts: { years_experience: number; highest_degree: string | null };
+  suggestions: MatchSuggestion[];
+}
+
+export interface JobAnalysisSummary {
+  id: string;
+  title: string;
+  company: string;
+  country_code: string;
+  application_id: string | null;
+  resume_id: string | null;
+  created_at: string;
+  updated_at: string;
+  coverage: number;
+  counts: Partial<Record<MatchStatus, number>>;
+}
+
+export interface JobAnalysis extends JobAnalysisSummary {
+  jd_text: string;
+  analysis: { title: string; seniority: string; responsibilities: string[]; keywords: string[] };
+  result: MatchResult;
+}

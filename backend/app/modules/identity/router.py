@@ -165,6 +165,7 @@ def export_account(user: User = Depends(current_user), db: Session = Depends(get
     from app.modules.profiles.service import export_profile_json
     from app.modules.resumes.service import export_resumes_json
     from app.modules.imports.service import export_imports_json
+    from app.modules.jobmatch.service import export_analyses_json
 
     return {
         "format": "roleprint.account.v1",
@@ -174,6 +175,7 @@ def export_account(user: User = Depends(current_user), db: Session = Depends(get
         "profile": export_profile_json(db, user.id),
         "resumes": export_resumes_json(db, user.id),
         "imports": export_imports_json(db, user.id),
+        "job_analyses": export_analyses_json(db, user.id),
     }
 
 

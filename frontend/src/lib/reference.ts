@@ -1,4 +1,4 @@
-/** Reference data for selectors. Country Lens rules arrive in a later iteration. */
+/** Reference data for selectors. Full Country Lens packs are served by GET /countries. */
 export const COUNTRIES = [
   { code: "US", name: "United States", flag: "🇺🇸", label: "Resume" },
   { code: "GB", name: "United Kingdom", flag: "🇬🇧", label: "CV" },
