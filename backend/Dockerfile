@@ -11,7 +11,7 @@ ENV PATH="/opt/venv/bin:$PATH"
 
 WORKDIR /build
 COPY requirements.txt .
-RUN pip install --upgrade pip && pip install -r requirements.txt
+RUN pip install --upgrade pip "setuptools>=78.1.1" && pip install -r requirements.txt
 
 # ---------- runtime stage ----------
 FROM python:3.12-slim-bookworm AS runtime
