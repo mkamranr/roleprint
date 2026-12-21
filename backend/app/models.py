@@ -3,6 +3,7 @@ from app.modules.applications.models import Application  # noqa: F401
 from app.modules.audit.models import AuditLog  # noqa: F401
 from app.modules.documents.models import Export  # noqa: F401
 from app.modules.identity.models import AuthToken, User, UserSession, UserSettings  # noqa: F401
+from app.modules.imports.models import ResumeImport  # noqa: F401
 from app.modules.profiles.models import (  # noqa: F401
     Award,
     CareerProfile,

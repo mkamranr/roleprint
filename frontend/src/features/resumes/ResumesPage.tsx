@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
 import { Archive, ArchiveRestore, CloudUpload, Copy, FilePlus2, FileText, MoreVertical, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Alert, Badge, Button, EmptyState, InputField, Modal, PageHeader, PageLoader, useToast } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { shortDate } from "@/lib/format";
@@ -82,13 +82,12 @@ function RenameModal({ resume, onClose }: { resume: ResumeSummary | null; onClos
 }
 
 export function ResumesPage() {
-  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const [tab, setTab] = useState<"active" | "archived">("active");
   const [creating, setCreating] = useState(false);
   const [renaming, setRenaming] = useState<ResumeSummary | null>(null);
   const templates = useTemplates();
   const q = useQuery({ queryKey: ["resumes", tab], queryFn: () => api.get<ResumeSummary[]>(`/resumes?status=${tab}`) });
-  const importOpen = params.get("import") === "1";
   const templateName = (slug: string) => templates.data?.find((t) => t.slug === slug)?.name ?? slug;
 
   return (
@@ -99,7 +98,7 @@ export function ResumesPage() {
         subtitle="Every version is built from your Career DNA and keeps its own history."
         actions={
           <>
-            <Button variant="secondary" icon={<CloudUpload className="h-4 w-4" />} onClick={() => setParams({ import: "1" })}>Import</Button>
+            <Button variant="secondary" icon={<CloudUpload className="h-4 w-4" />} onClick={() => navigate("/app/import")}>Import</Button>
             <Button icon={<FilePlus2 className="h-4 w-4" />} onClick={() => setCreating(true)}>New resume</Button>
           </>
         }
@@ -150,17 +149,6 @@ export function ResumesPage() {
       )}
       <CreateResumeModal open={creating} onClose={() => setCreating(false)} />
       <RenameModal resume={renaming} onClose={() => setRenaming(null)} />
-      <Modal open={importOpen} onClose={() => setParams({})} title="Import an existing resume"
-        footer={<><Button variant="secondary" onClick={() => setParams({})}>Close</Button><Button onClick={() => { setParams({}); setCreating(true); }}>Create from Career DNA instead</Button></>}>
-        <div className="space-y-3 text-sm">
-          <Alert tone="blue">Resume import (DOCX, text-based PDF and TXT) is coming in the next release.</Alert>
-          <p className="text-muted">
-            When it arrives, Roleprint will extract your sections, show each detected value with a confidence indicator, and ask you to confirm uncertain
-            dates, employers and titles before anything is saved to your Career DNA. Scanned (image-only) PDFs will be detected and explained.
-          </p>
-          <p className="text-muted">Until then, you can add your history in <Link to="/app/profile" className="font-medium text-brand-700">My Career Profile</Link> or import a Roleprint profile JSON from Settings.</p>
-        </div>
-      </Modal>
     </div>
   );
 }

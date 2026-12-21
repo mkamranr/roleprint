@@ -331,3 +331,59 @@ export interface Dashboard {
   recent_resumes: ResumeSummary[];
   active_applications: ApplicationRow[];
 }
+
+/* ------------------------------------------------------------------ Import */
+export type Confidence = "high" | "medium" | "low";
+
+export interface ImportCandidate<V = string> {
+  value: V;
+  confidence: Confidence;
+  source: string;
+}
+
+export interface ImportEntry {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  values: Record<string, any>;
+  confidence: Confidence;
+  source: string;
+  notes: string[];
+}
+
+export interface ParsedResume {
+  version: number;
+  profile: Record<string, ImportCandidate>;
+  experiences: ImportEntry[];
+  education: ImportEntry[];
+  projects: ImportEntry[];
+  skills: ImportEntry[];
+  certifications: ImportEntry[];
+  languages: ImportEntry[];
+  awards: ImportEntry[];
+  publications: ImportEntry[];
+  volunteering: ImportEntry[];
+  sections: { type: string; heading: string; lines: number }[];
+  unassigned: string[];
+  warnings: string[];
+}
+
+export interface ImportSummary {
+  id: string;
+  status: "parsed" | "failed" | "confirmed" | "discarded";
+  kind: "pdf" | "docx" | "txt";
+  filename: string;
+  size_bytes: number;
+  page_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ImportDetail extends ImportSummary {
+  parsed: ParsedResume;
+  extracted_text: string;
+}
+
+export interface ImportConfirmResult {
+  mode: "merge" | "replace";
+  added?: Record<string, number>;
+  skipped?: Record<string, number>;
+}

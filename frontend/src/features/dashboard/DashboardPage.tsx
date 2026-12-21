@@ -70,7 +70,7 @@ export function DashboardPage() {
           <h2 className="mb-3 font-semibold">Quick Actions</h2>
           <div className="grid grid-cols-3 gap-3">
             <QuickAction label="Create Resume" tint="bg-brand-50 text-brand-600" icon={<FilePlus2 className="h-6 w-6" />} onClick={() => setCreating(true)} />
-            <QuickAction label="Import Resume" tint="bg-violet-50 text-violet-600" icon={<CloudUpload className="h-6 w-6" />} onClick={() => navigate("/app/resumes?import=1")} />
+            <QuickAction label="Import Resume" tint="bg-violet-50 text-violet-600" icon={<CloudUpload className="h-6 w-6" />} onClick={() => navigate("/app/import")} />
             <QuickAction label="Match a Job" tint="bg-emerald-50 text-emerald-600" icon={<Briefcase className="h-6 w-6" />} onClick={() => navigate("/app/job-match")} />
           </div>
         </div>

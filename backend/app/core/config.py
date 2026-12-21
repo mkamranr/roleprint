@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     ai_enabled: bool = False
 
     max_upload_mb: int = 5
+    import_max_pdf_pages: int = 10
+    import_rate_per_minute: int = 3
     login_rate_limit_per_minute: int = 10
     cors_origins: list[str] = Field(default_factory=list)
 

@@ -164,6 +164,7 @@ def patch_settings(body: SettingsPatch, ctx: AuthContext = Depends(get_auth), db
 def export_account(user: User = Depends(current_user), db: Session = Depends(get_db)):
     from app.modules.profiles.service import export_profile_json
     from app.modules.resumes.service import export_resumes_json
+    from app.modules.imports.service import export_imports_json
 
     return {
         "format": "roleprint.account.v1",
@@ -172,6 +173,7 @@ def export_account(user: User = Depends(current_user), db: Session = Depends(get
         "settings": SettingsOut.model_validate(_ensure_settings(db, user)).model_dump(),
         "profile": export_profile_json(db, user.id),
         "resumes": export_resumes_json(db, user.id),
+        "imports": export_imports_json(db, user.id),
     }
 
 

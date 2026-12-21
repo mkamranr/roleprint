@@ -7,6 +7,7 @@ import { ApplicationsPage } from "@/features/applications/ApplicationsPage";
 import { ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage, VerifyEmailPage } from "@/features/auth/AuthPages";
 import { CareerProfilePage } from "@/features/career-profile/CareerProfilePage";
 import { DashboardPage } from "@/features/dashboard/DashboardPage";
+import { ImportPage } from "@/features/import/ImportPage";
 import { JobMatchPage } from "@/features/job-match/JobMatchPage";
 import { OnboardingPage } from "@/features/onboarding/OnboardingPage";
 import { LandingPage } from "@/features/public/LandingPage";
@@ -45,6 +46,7 @@ export default function App() {
         <Route index element={<DashboardPage />} />
         <Route path="profile" element={<CareerProfilePage />} />
         <Route path="resumes" element={<ResumesPage />} />
+        <Route path="import" element={<ImportPage />} />
         <Route path="resumes/:resumeId" element={<ResumeEditorPage />} />
         <Route path="job-match" element={<JobMatchPage />} />
         <Route path="applications" element={<ApplicationsPage />} />

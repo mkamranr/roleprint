@@ -1,6 +1,7 @@
 """Career DNA service. Every query is scoped to the owner."""
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -235,6 +236,59 @@ def export_profile_json(db: Session, owner_id: uuid.UUID) -> dict:
             for e in out[key]:
                 e["bullets"] = [{k: v for k, v in b.items() if k != "id"} for b in e["bullets"]]
     return out
+
+
+_DEDUPE_KEYS: dict[str, tuple[str, ...]] = {
+    "experiences": ("title", "employer"),
+    "education": ("institution", "qualification"),
+    "projects": ("name",),
+    "skills": ("name",),
+    "certifications": ("name",),
+    "languages": ("name",),
+    "awards": ("title",),
+    "publications": ("title",),
+    "volunteering": ("role", "organization"),
+}
+
+
+def _dedupe_key(kind: str, values: dict) -> tuple[str, ...]:
+    return tuple(re.sub(r"\s+", " ", str(values.get(k) or "")).strip().lower() for k in _DEDUPE_KEYS[kind])
+
+
+def merge_profile_json(db: Session, owner_id: uuid.UUID, body: s.ProfileImportIn) -> dict:
+    """Add reviewed entries to the existing Career DNA without deleting anything.
+
+    Profile fields present in the payload overwrite current values (the user ticked them during
+    review). Entries that duplicate an existing one (same identifying fields) are skipped.
+    """
+    p = get_or_create_profile(db, owner_id)
+    added: dict[str, int] = {}
+    skipped: dict[str, int] = {}
+    try:
+        for k, v in body.profile.model_dump(exclude_unset=True).items():
+            if v not in (None, "", []):
+                setattr(p, k, v)
+        for key, kind in KINDS.items():
+            existing = list_entries(db, owner_id, kind)
+            seen = {_dedupe_key(key, _row(e)) for e in existing}
+            next_order = max((e.sort_order for e in existing), default=-1) + 1
+            added[key] = skipped[key] = 0
+            for item in getattr(body, key):
+                dk = _dedupe_key(key, item.model_dump())
+                if dk in seen:
+                    skipped[key] += 1
+                    continue
+                seen.add(dk)
+                obj = kind.model(owner_id=owner_id, sort_order=next_order)
+                next_order += 1
+                _apply(db, owner_id, obj, item)
+                db.add(obj)
+                added[key] += 1
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return {"added": added, "skipped": skipped}
 
 
 def import_profile_json(db: Session, owner_id: uuid.UUID, body: s.ProfileImportIn) -> dict:
