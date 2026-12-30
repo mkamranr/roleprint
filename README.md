@@ -17,8 +17,6 @@
 
 Roleprint is a self-hosted career-document platform. You keep one evidence-based **Career DNA** profile and create tailored resumes, cover letters and application packs from it, for different roles and countries. Exports are text-based **PDF** and editable **DOCX** files, each checked after export to confirm its text can be read back.
 
-![Roleprint](Roleprint%20Career%20Platform%20Showcase.png)
-
 ## Highlights
 
 - **Career DNA profile** with skills linked to the roles and projects that prove them
