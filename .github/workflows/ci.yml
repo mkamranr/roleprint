@@ -40,7 +40,10 @@ jobs:
         run: pytest -q
       - name: Dependency audit
         if: matrix.python == '3.12'
-        run: pip-audit -r requirements.txt --strict
+        # GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940): Pillow ImageMath divide/modulo crash, no fixed release yet
+        # (13.0.0 is the latest and affected). Roleprint never calls ImageMath; Pillow only comes in through
+        # ReportLab and python-docx. Remove this ignore and raise the pillow minimum once a fix is released.
+        run: pip-audit -r requirements.txt --strict --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
   frontend:
     runs-on: ubuntu-latest
