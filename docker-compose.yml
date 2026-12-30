@@ -15,7 +15,7 @@ services:
     build:
       context: .
       dockerfile: deploy/nginx/Dockerfile
-    image: ghcr.io/mkamranr/roleprint-proxy:${ROLEPRINT_VERSION:-0.2.0}
+    image: ghcr.io/mkamranr/roleprint-proxy:${ROLEPRINT_VERSION:-0.3.0}
     ports:
       - "${HTTP_PORT:-8080}:8080"
     depends_on:
@@ -30,7 +30,7 @@ services:
   api:
     build:
       context: ./backend
-    image: ghcr.io/mkamranr/roleprint-api:${ROLEPRINT_VERSION:-0.2.0}
+    image: ghcr.io/mkamranr/roleprint-api:${ROLEPRINT_VERSION:-0.3.0}
     env_file: .env
     environment:
       <<: *backend-env
@@ -91,7 +91,7 @@ services:
   worker:
     build:
       context: ./backend
-    image: ghcr.io/mkamranr/roleprint-api:${ROLEPRINT_VERSION:-0.2.0}
+    image: ghcr.io/mkamranr/roleprint-api:${ROLEPRINT_VERSION:-0.3.0}
     profiles: ["full"]
     command: ["python", "-m", "app.workers.run"]
     env_file: .env
