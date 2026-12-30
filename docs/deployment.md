@@ -19,19 +19,19 @@ cp .env.example .env
 Copy-Item .env.example .env
 ```
 
-Generate strong secrets and paste them into `.env` (`APP_SECRET_KEY`, `APP_ENCRYPTION_KEY`, `DB_PASSWORD`):
+Generate three different random values and paste them into `.env` as `APP_SECRET_KEY`, `APP_ENCRYPTION_KEY` and `DB_PASSWORD`. Hex output keeps special characters out of the database password:
 
 ```bash
-python3 -c "import secrets; print(secrets.token_urlsafe(48))"
+openssl rand -hex 32
 # or
-openssl rand -base64 48
+python3 -c "import secrets; print(secrets.token_hex(32))"
 ```
 
 ```powershell
-python -c "import secrets; print(secrets.token_urlsafe(48))"
-# or, without Python:
-[Convert]::ToBase64String((1..48 | ForEach-Object { Get-Random -Maximum 256 }) -as [byte[]])
+python -c "import secrets; print(secrets.token_hex(32))"
 ```
+
+Keep a safe copy of `APP_ENCRYPTION_KEY`: it decrypts stored AI provider keys, and a backup can only be restored with the same value.
 
 Also review:
 
@@ -53,6 +53,8 @@ docker compose ps
 ```
 
 Services: `proxy` (Nginx, published on `HTTP_PORT`), `api` (FastAPI) and `db` (PostgreSQL 16). Database ports are **not** published.
+
+To use the prebuilt images from GitHub Container Registry instead of building locally, run `docker compose pull api proxy && docker compose up -d`. `ROLEPRINT_VERSION` in `.env` selects the release.
 
 ## 4. Run database migrations
 
@@ -88,6 +90,23 @@ Invoke-RestMethod http://localhost:8080/health/ready
 ```
 
 `/health/ready` checks the database, the migration state and storage. Then open `http://localhost:8080`, register, build a profile, create a resume and export it as PDF and DOCX.
+
+### Optional settings
+
+| Setting | How |
+| --- | --- |
+| AI | Set `AI_ENABLED=true`, run `docker compose up -d`, then add providers in **Admin Console → AI configuration**. For a model on the Docker host, use `http://host.docker.internal:11434/v1` (Ollama). See [ai.md](ai.md) |
+| Email | Fill in `SMTP_*`. Without it, verification and reset links are only written to `docker compose logs api` |
+| Metrics | Set `METRICS_TOKEN` to enable the Prometheus `/metrics` endpoint |
+
+### Everyday commands
+
+```bash
+docker compose logs -f api                              # API logs
+docker compose exec api python -m app.cli backup        # backup to /app/data/backups/
+docker compose cp api:/app/data/backups/<file> ./       # copy a backup off the server
+docker compose down                                     # stop (data is kept)
+```
 
 ## 7. Optional: background worker (`full` profile)
 
@@ -175,3 +194,5 @@ To roll back the application, set `ROLEPRINT_VERSION` to the previous tag and ru
 | `/health/ready` reports a migration problem | Run `docker compose exec api alembic upgrade head` |
 | Login works but the session is lost | `COOKIE_SECURE=true` while serving plain HTTP |
 | No emails | Configure `SMTP_*`. Until then, links appear in `docker compose logs api` |
+| Database login fails after changing `DB_PASSWORD` | PostgreSQL keeps the password from its first start. Restore the original value, or reset with `docker compose down -v` (**deletes all data**) |
+| Port already in use | Change `HTTP_PORT` in `.env` |
