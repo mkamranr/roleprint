@@ -109,7 +109,7 @@ def summary_out(r: Resume) -> dict:
 
 
 def resume_out(r: Resume) -> dict:
-    return summary_out(r) | {"content": r.content, "style": r.style or {}}
+    return summary_out(r) | {"content": r.content, "style": r.style or {}, "job_analysis_id": r.job_analysis_id}
 
 
 def version_out(v: ResumeVersion, detail: bool = False) -> dict:
@@ -158,9 +158,10 @@ def _snapshot(db: Session, r: Resume, source_type: str, summary: str, source_ref
 
 
 # ---------------------------------------------------------------- commands
-def create_from_profile(db: Session, owner_id: uuid.UUID, body: ResumeCreate) -> Resume:
+def create_from_profile(db: Session, owner_id: uuid.UUID, body: ResumeCreate, profile: dict | None = None) -> Resume:
+    """``profile`` lets Job Match pass Career DNA with answers meant for this resume only (never saved)."""
     tpl = _validate_template(body.template_slug)
-    content = build_content_from_profile(full_profile(db, owner_id), body.template_slug)
+    content = build_content_from_profile(profile or full_profile(db, owner_id), body.template_slug)
     r = Resume(
         owner_id=owner_id, title=body.title, target_role=body.target_role,
         target_country=body.target_country.upper(), template_slug=tpl["slug"], template_version=tpl["version"],
@@ -263,6 +264,7 @@ def duplicate(db: Session, owner_id: uuid.UUID, resume_id: uuid.UUID, title: str
         target_country=src.target_country, template_slug=src.template_slug,
         template_version=src.template_version, source_type="duplicated",
         content=copy.deepcopy(src.content), style=copy.deepcopy(src.style or {}),
+        job_analysis_id=src.job_analysis_id, job_answers=copy.deepcopy(src.job_answers or []),
     )
     db.add(r)
     db.flush()
@@ -276,7 +278,10 @@ def refresh_from_profile(db: Session, owner_id: uuid.UUID, resume_id: uuid.UUID,
     r = get_owned(db, owner_id, resume_id)
     if lock_version != r.lock_version:
         raise Conflict("This resume was changed elsewhere. Reload and try again.", code="edit_conflict")
-    fresh = build_content_from_profile(full_profile(db, owner_id), r.template_slug)
+    # Answers given in Job Match for this resume only are re-applied, so a refresh doesn't drop them.
+    from app.modules.jobmatch.answers import overlay
+
+    fresh = build_content_from_profile(overlay(full_profile(db, owner_id), r.job_answers or []), r.template_slug)
     fresh_by_type = {s["type"]: s for s in fresh["sections"]}
     merged = []
     for sec in r.content.get("sections", []):

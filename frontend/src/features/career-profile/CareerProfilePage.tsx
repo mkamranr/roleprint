@@ -176,10 +176,58 @@ function CompactRow({ label, children, onEdit }: { label: string; children: Reac
   );
 }
 
+/** "Remove several": pick entries with checkboxes and delete them in one request (skills and languages). */
+function useBulkRemove(kind: "skills" | "languages") {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const noun = KINDS[kind].noun;
+  const run = useMutation({
+    mutationFn: () => api.post<{ removed: number }>(`/profile/${kind}/delete-selected`, { ids: [...picked] }),
+    onSuccess: (d) => {
+      qc.invalidateQueries({ queryKey: ["profile"] });
+      qc.invalidateQueries({ queryKey: ["dashboard"] });
+      toast(`Removed ${d.removed} ${noun}${d.removed === 1 ? "" : "s"}.`);
+      setPicked(new Set());
+      setSelecting(false);
+    },
+    onError: (e) => toast(errorMessage(e), "error"),
+  });
+  const toggle = (id: string) => setPicked((cur) => {
+    const n = new Set(cur);
+    if (n.has(id)) n.delete(id); else n.add(id);
+    return n;
+  });
+  const stop = () => { setSelecting(false); setPicked(new Set()); };
+  const remove = () => {
+    if (confirm(`Remove ${picked.size} ${noun}${picked.size === 1 ? "" : "s"} from your Career DNA? Existing resumes keep their own copy.`)) run.mutate();
+  };
+  const bar = selecting ? (
+    <span className="flex items-center gap-1.5">
+      <Button size="sm" variant="danger" disabled={!picked.size} loading={run.isPending} onClick={remove}>Remove {picked.size || ""} selected</Button>
+      <Button size="sm" variant="ghost" onClick={stop}>Cancel</Button>
+    </span>
+  ) : (
+    <Button size="sm" variant="ghost" icon={<Trash2 className="h-4 w-4" />} onClick={() => setSelecting(true)}>Remove several</Button>
+  );
+  const box = (id: string, label: string) => selecting && (
+    <input type="checkbox" className="h-4 w-4" checked={picked.has(id)} onChange={() => toggle(id)} aria-label={`Select ${label}`} />
+  );
+  return { selecting, bar, box };
+}
+
 function GenericList({ kind, list, onEdit, onAdd }: { kind: EntryKind; list: AnyEntry[]; onEdit: (e: AnyEntry) => void; onAdd: () => void }) {
   const def = KINDS[kind];
+  const bulk = useBulkRemove(kind === "languages" ? "languages" : "skills");
+  const canBulk = kind === "languages" && list.length > 1;
   return (
-    <SectionCard title={def.title} action={<Button size="sm" variant="ghost" icon={<Plus className="h-4 w-4" />} onClick={onAdd}>Add</Button>}>
+    <SectionCard title={def.title} action={
+      <span className="flex items-center gap-1">
+        {canBulk && bulk.bar}
+        {!bulk.selecting && <Button size="sm" variant="ghost" icon={<Plus className="h-4 w-4" />} onClick={onAdd}>Add</Button>}
+      </span>
+    }>
       {list.length === 0 ? (
         <p className="text-sm text-muted">No {def.title.toLowerCase()} yet.</p>
       ) : (
@@ -188,11 +236,12 @@ function GenericList({ kind, list, onEdit, onAdd }: { kind: EntryKind; list: Any
             const dates = fmtRange(String(e.start_date ?? e.issue_date ?? ""), String(e.end_date ?? e.date ?? ""));
             return (
               <li key={e.id} className="flex items-center gap-3 py-2.5">
+                {canBulk && bulk.box(e.id, String(def.primary(e)))}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{def.primary(e)}</p>
                   <p className="truncate text-xs text-muted">{[def.secondary(e), dates].filter(Boolean).join(" · ")}</p>
                 </div>
-                <EntryMenu kind={kind} entry={e} index={i} list={list} onEdit={() => onEdit(e)} />
+                {!(canBulk && bulk.selecting) && <EntryMenu kind={kind} entry={e} index={i} list={list} onEdit={() => onEdit(e)} />}
               </li>
             );
           })}
@@ -213,24 +262,31 @@ function SkillsManager({ open, profile, onClose, onEdit }: { open: boolean; prof
       toast(errorMessage(e), "error");
     }
   };
+  const bulk = useBulkRemove("skills");
   return (
     <Modal open={open} onClose={onClose} title="Skills" footer={<><Button variant="secondary" onClick={onClose}>Done</Button><Button icon={<Plus className="h-4 w-4" />} onClick={() => onEdit(null)}>Add skill</Button></>}>
       {profile.skills.length === 0 ? <p className="text-sm text-muted">No skills yet.</p> : (
+        <>
+        {profile.skills.length > 1 && <div className="mb-2 flex justify-end">{bulk.bar}</div>}
         <ul className="divide-y divide-line">
           {profile.skills.map((s) => {
             const evidence = s.evidence_experience_ids.length + s.evidence_project_ids.length;
             return (
               <li key={s.id} className="flex items-center gap-2 py-2">
+                {bulk.box(s.id, s.name)}
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium">{s.name} {s.proficiency && <span className="text-xs font-normal capitalize text-muted">· {s.proficiency}</span>}</p>
                   <p className="text-xs text-muted">{s.category || "Uncategorised"} · {evidence ? `${evidence} evidence link${evidence > 1 ? "s" : ""}` : "no evidence linked"}</p>
                 </div>
-                <button className="rounded p-1.5 text-muted hover:bg-slate-100" aria-label={`Edit ${s.name}`} onClick={() => onEdit(s as unknown as AnyEntry)}><Pencil className="h-4 w-4" /></button>
-                <button className="rounded p-1.5 text-muted hover:bg-red-50 hover:text-red-600" aria-label={`Delete ${s.name}`} onClick={() => remove(s.id)}><X className="h-4 w-4" /></button>
+                {!bulk.selecting && <>
+                  <button className="rounded p-1.5 text-muted hover:bg-slate-100" aria-label={`Edit ${s.name}`} onClick={() => onEdit(s as unknown as AnyEntry)}><Pencil className="h-4 w-4" /></button>
+                  <button className="rounded p-1.5 text-muted hover:bg-red-50 hover:text-red-600" aria-label={`Delete ${s.name}`} onClick={() => remove(s.id)}><X className="h-4 w-4" /></button>
+                </>}
               </li>
             );
           })}
         </ul>
+        </>
       )}
     </Modal>
   );

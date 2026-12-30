@@ -211,6 +211,206 @@ COUNTRY_PACKS: list[dict] = [
     },
 ]
 
+# Draft packs: compiled from general career-service conventions and still to be reviewed against current
+# local sources, which their rule sources say.
+DRAFT = f"{EDITORIAL} (draft; to be reviewed against current local sources)"
+_ORDER_EUROPE = ["summary", "experience", "education", "skills", "languages", "certifications", "projects",
+                 "publications", "awards", "volunteering"]
+_ORDER_GULF = ["summary", "experience", "skills", "education", "certifications", "languages", "projects",
+               "awards", "volunteering", "publications"]
+
+
+def _draft(key: str, category: str, severity: str, title: str, guidance: str) -> dict:
+    return _rule(key, category, severity, title, guidance, DRAFT)
+
+
+def _gulf(code: str, name: str, nationals: str) -> dict:
+    return {
+        "code": code, "name": name, "doc_label": "CV", "paper": "A4", "spelling": "en-GB",
+        "date_format": "MMM YYYY (e.g. Jan 2024)",
+        "length": {"student": "1–2 pages", "early": "1–2 pages", "mid": "2 pages", "senior": "2–3 pages",
+                   "executive": "2–3 pages", "changer": "2 pages"},
+        "section_order": _ORDER_GULF,
+        "rules": [
+            _draft("photo", "photo", "info", "Photo is optional",
+                   "A professional photo is commonly included on CVs in the region but is not required. Whether to "
+                   "include one is your decision; follow any instructions in the job posting."),
+            _draft("personal_details", "personal", "info", "Personal details are your choice",
+                   "Some CVs in the region include nationality, date of birth or visa status. These are optional; "
+                   "include them only if you are comfortable doing so. Religion, marital status and family details "
+                   "are not needed to assess your suitability."),
+            _draft("location_visa", "local", "info", "State your location",
+                   f"Recruiters often check whether you are already in {name} and when you could start. A clear "
+                   "location and, if you wish, visa status and notice period can help."),
+            _draft("international_clarity", "local", "info", "Explain overseas employers",
+                   "If previous employers may be unfamiliar locally, add a brief note on their size or sector."),
+            _draft("languages", "local", "info", "List languages",
+                   "Arabic and English are both widely valued; list languages you can work in and your level."),
+            _draft("local_hiring", "local", "info", "National hiring programmes", nationals),
+            _draft("achievements", "content", "info", "Focus on achievements",
+                   "Show results and scope (team size, budgets, regions) where you can, using figures you can "
+                   "verify. Keep the first page clear and focused: recruiters review many international "
+                   "applications."),
+        ],
+        "local_fields": [{"key": "visa_status", "label": "Visa status (optional)"},
+                         {"key": "notice_period", "label": "Notice period (optional)"},
+                         {"key": "driving_licence", "label": "Driving licence (optional)"}],
+    }
+
+
+def _europe(code: str, name: str, *, length: dict, photo: dict, personal: dict, rules: list[dict],
+            local_fields: list[dict], date_format: str = "MMM YYYY (e.g. Jan 2024)") -> dict:
+    return {
+        "code": code, "name": name, "doc_label": "CV", "paper": "A4", "spelling": "en-GB",
+        "date_format": date_format, "length": length, "section_order": _ORDER_EUROPE,
+        "rules": [photo, personal, *rules], "local_fields": local_fields,
+    }
+
+
+def _short_cv(mid: str = "1–2 pages") -> dict:
+    return {"student": "1 page", "early": "1 page", "mid": mid, "senior": "2 pages", "executive": "2 pages",
+            "changer": "1–2 pages"}
+
+
+def _optional_personal(text: str) -> dict:
+    return _draft("personal_details", "personal", "info", "Personal details are optional",
+                  text + " Include optional details only if you are comfortable doing so; never include religion "
+                  "or health information.")
+
+
+def _cefr(lang: str) -> dict:
+    return _draft("language_levels", "local", "info", "State language levels",
+                  f"Give language levels using the CEFR scale (A1 to C2) where possible, especially for {lang}.")
+
+
+_WORK_PERMIT = {"key": "work_authorization", "label": "Work permit (optional)"}
+_DRIVING = {"key": "driving_licence", "label": "Driving licence (optional)"}
+_LANG_LEVEL = {"key": "language_level", "label": "Language levels (CEFR)"}
+
+COUNTRY_PACKS += [
+    _gulf("QA", "Qatar", "Some employers, especially in the public sector and energy, prioritise Qatari nationals "
+                         "for certain roles. Check the posting for eligibility requirements."),
+    _gulf("KW", "Kuwait", "Kuwait has workforce nationalisation policies, and some roles, particularly in the public "
+                          "sector, are reserved for Kuwaiti nationals. Check the posting for eligibility."),
+    _gulf("BH", "Bahrain", "Bahrain encourages the employment of Bahraini nationals, and some roles may give them "
+                           "priority. Check the posting for eligibility."),
+    _gulf("OM", "Oman", "Oman's Omanisation policy reserves some occupations for Omani nationals. Check the posting "
+                        "and current rules for the role you are applying for."),
+    _europe(
+        "FR", "France", length=_short_cv(),
+        photo=_draft("photo", "photo", "info", "Photo is optional",
+                     "Photos have traditionally been common on French CVs but are optional, and many employers no "
+                     "longer expect them. You decide."),
+        personal=_optional_personal("French CVs sometimes include age or a photo, but French law prohibits "
+                                    "discrimination on these grounds and they are not required."),
+        rules=[
+            _draft("concise", "length", "info", "Keep it concise",
+                   "French recruiters generally expect a short CV: one page early in your career, two at most for "
+                   "experienced candidates."),
+            _draft("education_detail", "terminology", "info", "Give education context",
+                   "Education is often read closely; name the institution and degree level clearly, adding the "
+                   "French equivalent (e.g. Bac+5) if you know it."),
+            _cefr("French"),
+            _draft("cover_letter", "local", "info", "Cover letter",
+                   "A tailored cover letter (lettre de motivation) is commonly expected alongside the CV."),
+        ],
+        local_fields=[_WORK_PERMIT, _LANG_LEVEL, _DRIVING],
+    ),
+    _europe(
+        "IE", "Ireland",
+        length={"student": "1 page", "early": "1 page", "mid": "2 pages", "senior": "2 pages",
+                "executive": "2 pages", "changer": "2 pages"},
+        photo=_draft("photo", "photo", "warn", "No photo",
+                     "Photos are generally not included on Irish CVs, to support fair, bias-free shortlisting."),
+        personal=_draft("personal_details", "personal", "warn", "Leave out age, marital status and similar details",
+                        "Irish employment equality law protects against discrimination on grounds such as age, "
+                        "gender and family status, so date of birth, marital status, children, religion and a photo "
+                        "are usually left out."),
+        rules=[
+            _draft("reverse_chronological", "format", "info", "Reverse chronological order",
+                   "List your most recent role first, with clear month and year dates."),
+            _draft("achievements", "content", "info", "Focus on achievements",
+                   "Show results with figures you can verify rather than listing duties."),
+            _draft("references", "format", "info", "References",
+                   "'References available on request' is common; you do not need to list referees on the CV."),
+        ],
+        local_fields=[_WORK_PERMIT, _DRIVING, {"key": "notice_period", "label": "Notice period (optional)"}],
+    ),
+    _europe(
+        "ES", "Spain", length=_short_cv(),
+        photo=_draft("photo", "photo", "info", "Photo is optional",
+                     "Photos are still fairly common on Spanish CVs but are optional. You decide."),
+        personal=_optional_personal("Some Spanish CVs include a photo or date of birth, but these are optional and "
+                                    "employers should not base decisions on them."),
+        rules=[
+            _cefr("Spanish"),
+            _draft("education_detail", "terminology", "info", "Show qualifications clearly",
+                   "List degrees with institution and dates; note if a foreign degree has been officially "
+                   "recognised (homologado) where relevant."),
+            _draft("achievements", "content", "info", "Focus on achievements",
+                   "Show results and responsibilities with figures you can verify."),
+        ],
+        local_fields=[_WORK_PERMIT, _LANG_LEVEL, _DRIVING],
+    ),
+    _europe(
+        "IT", "Italy", length=_short_cv(),
+        photo=_draft("photo", "photo", "info", "Photo is optional",
+                     "Photos are common on Italian CVs but optional. You decide."),
+        personal=_optional_personal("Italian CVs sometimes include date of birth or a photo; these are optional and "
+                                    "employers should not base decisions on them."),
+        rules=[
+            _draft("data_consent", "local", "info", "Data processing statement",
+                   "Many Italian employers expect a short line at the end authorising the processing of your "
+                   "personal data under the GDPR. Follow the posting's instructions."),
+            _cefr("Italian"),
+            _draft("europass", "format", "info", "Europass format",
+                   "Some employers and public bodies ask for the Europass format; use it only when requested."),
+        ],
+        local_fields=[_WORK_PERMIT, _LANG_LEVEL, _DRIVING],
+    ),
+    _europe(
+        "CH", "Switzerland", length=_short_cv(), date_format="MM/YYYY (e.g. 01/2024)",
+        photo=_draft("photo", "photo", "info", "Photo is optional",
+                     "Photos are still fairly common on Swiss CVs but are optional. You decide."),
+        personal=_optional_personal("Swiss CVs traditionally include more personal details, such as nationality, "
+                                    "permit type and date of birth. These remain your choice."),
+        rules=[
+            _draft("reverse_chronological", "format", "info", "Reverse chronological order",
+                   "List your most recent role first, with month and year dates (e.g. 03/2021 to 06/2024)."),
+            _draft("language_levels", "local", "info", "State language levels",
+                   "Switzerland is multilingual; give your level in each relevant national language using the "
+                   "CEFR scale."),
+            _draft("certificates", "local", "info", "Supporting documents",
+                   "Employers may request work references (Arbeitszeugnisse / certificats de travail) and "
+                   "diplomas; follow the posting's instructions."),
+            _draft("no_gaps", "format", "info", "Account for gaps",
+                   "Briefly explain significant gaps in your timeline."),
+        ],
+        local_fields=[{"key": "work_authorization", "label": "Permit type (optional)"},
+                      {"key": "nationality", "label": "Nationality (optional)"}, _LANG_LEVEL,
+                      {"key": "notice_period", "label": "Notice period (optional)"}],
+    ),
+    _europe(
+        "SE", "Sweden", length=_short_cv(),
+        photo=_draft("photo", "photo", "info", "Photo is optional",
+                     "Photos are sometimes included on Swedish CVs but are entirely optional. You decide."),
+        personal=_draft("personal_details", "personal", "warn", "Keep personal details minimal",
+                        "Swedish anti-discrimination law covers characteristics such as age, gender and religion, "
+                        "so these details are not needed. Never include religion or health information."),
+        rules=[
+            _draft("concise", "length", "info", "Keep it concise",
+                   "Swedish CVs are typically short and factual, one to two pages."),
+            _draft("personal_letter", "local", "info", "Personal letter",
+                   "A personal letter (personligt brev) describing your motivation is commonly expected alongside "
+                   "the CV."),
+            _draft("plain_tone", "content", "info", "Plain, modest tone",
+                   "A straightforward, factual style is generally preferred over strong self-promotion."),
+            _cefr("Swedish"),
+        ],
+        local_fields=[_WORK_PERMIT, _LANG_LEVEL, _DRIVING],
+    ),
+]
+
 BY_CODE: dict[str, dict] = {p["code"]: p for p in COUNTRY_PACKS}
 
 

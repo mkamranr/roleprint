@@ -28,6 +28,10 @@ class Resume(UUIDPk, Timestamps, Base):
     style: Mapped[dict] = mapped_column(JSONType, default=dict, nullable=False)
     lock_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     latest_version_no: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # The job analysis a tailored resume was made for (no FK: job_analyses already points here; cleared when the
+    # analysis is deleted) and the job-match answers used for this resume only, re-applied on refresh.
+    job_analysis_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, index=True, nullable=True)
+    job_answers: Mapped[list] = mapped_column(JSONType, default=list, nullable=False)
 
 
 class ResumeVersion(UUIDPk, Timestamps, Base):

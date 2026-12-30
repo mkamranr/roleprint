@@ -26,7 +26,7 @@ import { Link, useParams } from "react-router-dom";
 import { Alert, Badge, Button, Modal, PageLoader, SelectField, useToast } from "@/components/ui";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { COUNTRIES, countryFlag } from "@/lib/reference";
-import type { ExportResult, Resume, ResumeContent, ResumeStyle, SectionType, Template } from "@/lib/types";
+import type { ExportResult, Resume, ResumeContent, ResumeJobMatch, ResumeStyle, SectionType, Template } from "@/lib/types";
 import { CountryPanel } from "./CountryPanel";
 import { QualityPanel } from "./QualityPanel";
 import { AIPanel } from "./AIPanel";
@@ -76,6 +76,8 @@ function useResumeDraft(resume: Resume | undefined) {
   const [status, setStatus] = useState<SaveStatus>("saved");
   const [error, setError] = useState("");
   const [savedAt, setSavedAt] = useState<Date | null>(null);
+  // How much of its job a tailored resume shows; the server recalculates it on every save.
+  const [jobMatch, setJobMatch] = useState<ResumeJobMatch | null>(null);
   const lock = useRef(0);
   const rev = useRef(0);
   const draftRef = useRef<Draft | null>(null);
@@ -88,6 +90,7 @@ function useResumeDraft(resume: Resume | undefined) {
   const reset = useCallback((r: Resume) => {
     const d = toDraft(r);
     lock.current = r.lock_version;
+    setJobMatch(r.job_match ?? null);
     draftRef.current = d;
     past.current = [];
     future.current = [];
@@ -138,6 +141,7 @@ function useResumeDraft(resume: Resume | undefined) {
         style: d.style,
       });
       lock.current = r.lock_version;
+      if (r.job_match !== undefined) setJobMatch(r.job_match);
       setSavedAt(new Date());
       setError("");
       setStatus(rev.current === startRev ? "saved" : "dirty");
@@ -198,7 +202,7 @@ function useResumeDraft(resume: Resume | undefined) {
   };
 
   return {
-    draft, status, error, savedAt, update, save, flush, reset, undo, redo,
+    draft, status, error, savedAt, jobMatch, update, save, flush, reset, undo, redo,
     canUndo: past.current.length > 0, canRedo: future.current.length > 0,
     setLock: (v: number) => (lock.current = v),
   };
@@ -505,7 +509,7 @@ export function ResumeEditorPage() {
         <AIPanel resumeId={resumeId} sections={sections} targetCountry={draft.target_country} flush={ed.flush}
           onApplied={(r) => { ed.reset(r); qc.setQueryData(["resume", resumeId], r); qc.invalidateQueries({ queryKey: ["resume", resumeId, "versions"] }); }} />
       ) : rightTab === "quality" ? (
-        <QualityPanel resumeId={resumeId} flush={ed.flush}
+        <QualityPanel resumeId={resumeId} jobAnalysisId={resumeQ.data?.job_analysis_id} flush={ed.flush}
           onSelectSection={(id) => { setSelected(id === "header" ? HEADER_ID : id); setRightTab("content"); }} />
       ) : (
         <CountryPanel country={draft.target_country} sections={sections}
@@ -545,6 +549,15 @@ export function ResumeEditorPage() {
             {draft.target_role || "General"} · {countryFlag(draft.target_country)} {COUNTRIES.find((c) => c.code === draft.target_country)?.name ?? "Any country"} · {template.name}
           </p>
         </div>
+        {ed.jobMatch && (
+          <Link to={`/app/job-match?id=${ed.jobMatch.analysis_id}`} className="hidden md:inline-flex"
+            title={`This version shows ${ed.jobMatch.coverage}% of the requirements of ${ed.jobMatch.title || "the job"}`
+              + `${ed.jobMatch.company ? ` at ${ed.jobMatch.company}` : ""}. Your whole Career DNA covers ${ed.jobMatch.profile_coverage}%.`}>
+            <Badge tone={ed.jobMatch.coverage >= 70 ? "green" : ed.jobMatch.coverage >= 45 ? "amber" : "red"}>
+              Job match {ed.jobMatch.coverage}%
+            </Badge>
+          </Link>
+        )}
         <SaveIndicator status={ed.status} savedAt={ed.savedAt} />
         <div className="flex items-center">
           <button className="rounded-md p-2 text-slate-600 hover:bg-slate-100 disabled:opacity-30" onClick={ed.undo} disabled={!ed.canUndo} aria-label="Undo" title="Undo (Ctrl+Z)"><Undo2 className="h-4 w-4" /></button>

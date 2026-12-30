@@ -9,6 +9,16 @@ export const COUNTRIES = [
   { code: "AU", name: "Australia", flag: "🇦🇺", label: "Resume" },
   { code: "IN", name: "India", flag: "🇮🇳", label: "Resume / CV" },
   { code: "SA", name: "Saudi Arabia", flag: "🇸🇦", label: "CV" },
+  { code: "QA", name: "Qatar", flag: "🇶🇦", label: "CV" },
+  { code: "KW", name: "Kuwait", flag: "🇰🇼", label: "CV" },
+  { code: "BH", name: "Bahrain", flag: "🇧🇭", label: "CV" },
+  { code: "OM", name: "Oman", flag: "🇴🇲", label: "CV" },
+  { code: "FR", name: "France", flag: "🇫🇷", label: "CV" },
+  { code: "IE", name: "Ireland", flag: "🇮🇪", label: "CV" },
+  { code: "ES", name: "Spain", flag: "🇪🇸", label: "CV" },
+  { code: "IT", name: "Italy", flag: "🇮🇹", label: "CV" },
+  { code: "CH", name: "Switzerland", flag: "🇨🇭", label: "CV" },
+  { code: "SE", name: "Sweden", flag: "🇸🇪", label: "CV" },
 ] as const;
 
 export function countryName(code: string): string {

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import {
-  AlertTriangle, CheckCircle2, ChevronDown, CircleSlash, FileSearch, History, Info, RefreshCw, Sparkles, Trash2, Wand2,
+  AlertTriangle, CheckCircle2, ChevronDown, CircleSlash, ExternalLink, FileSearch, History, Info, RefreshCw, Sparkles, Trash2, Wand2,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -12,6 +12,7 @@ import { api, errorMessage } from "@/lib/api";
 import { shortDate } from "@/lib/format";
 import { COUNTRIES, countryFlag } from "@/lib/reference";
 import type { JobAnalysis, JobAnalysisSummary, MatchRequirement, MatchStatus } from "@/lib/types";
+import { GapQuestions } from "./GapQuestions";
 
 const STATUS: Record<MatchStatus, { label: string; tone: string; icon: ReactNode; color: string }> = {
   supported: { label: "Supported", tone: "green", icon: <CheckCircle2 className="h-4 w-4" aria-hidden />, color: "text-emerald-700" },
@@ -19,6 +20,17 @@ const STATUS: Record<MatchStatus, { label: string; tone: string; icon: ReactNode
   gap: { label: "Gaps", tone: "red", icon: <CircleSlash className="h-4 w-4" aria-hidden />, color: "text-red-700" },
 };
 const ORDER: MatchStatus[] = ["supported", "partial", "gap"];
+
+/** Only web links are shown as links (the server accepts nothing else, this is a second check). */
+export function PostingLink({ url, className }: { url?: string; className?: string }) {
+  if (!url || !/^https?:\/\//i.test(url)) return null;
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer nofollow"
+      className={clsx("inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline", className)}>
+      <ExternalLink className="h-3.5 w-3.5" aria-hidden /> View job posting
+    </a>
+  );
+}
 
 function RequirementCard({ r }: { r: MatchRequirement }) {
   const [open, setOpen] = useState(false);
@@ -61,6 +73,8 @@ function Results({ a, onDeleted }: { a: JobAnalysis; onDeleted: () => void }) {
   const res = a.result;
   const [accepted, setAccepted] = useState<Set<string>>(() => new Set(res.suggestions.map((s) => s.id)));
   const [showMethod, setShowMethod] = useState(false);
+  const resumeOnly = a.resume_answers?.length ?? 0;
+  const [useAnswers, setUseAnswers] = useState(true);
   useEffect(() => setAccepted(new Set(res.suggestions.map((s) => s.id))), [a.id, res.suggestions]);
 
   const refresh = useMutation({
@@ -73,12 +87,15 @@ function Results({ a, onDeleted }: { a: JobAnalysis; onDeleted: () => void }) {
     onError: (e) => toast(errorMessage(e), "error"),
   });
   const tailor = useMutation({
-    mutationFn: () => api.post<{ resume_id: string; applied: string[] }>(`/job-match/${a.id}/tailor`, { accepted: [...accepted] }),
+    mutationFn: () => api.post<{ resume_id: string; applied: string[]; answers_used: number; coverage: number; profile_coverage: number }>(
+      `/job-match/${a.id}/tailor`, { accepted: [...accepted], use_answers: useAnswers }),
     onSuccess: (d) => {
       qc.invalidateQueries({ queryKey: ["resumes"] });
       qc.invalidateQueries({ queryKey: ["job-match"] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
-      toast(`Tailored resume created with ${d.applied.length} suggestion${d.applied.length === 1 ? "" : "s"} applied.`);
+      toast(`Tailored resume created with ${d.applied.length} suggestion${d.applied.length === 1 ? "" : "s"} applied`
+        + `${d.answers_used ? ` and ${d.answers_used} resume-only answer${d.answers_used === 1 ? "" : "s"}` : ""}. `
+        + `It shows ${d.coverage}% of this job's requirements (your whole Career DNA: ${d.profile_coverage}%).`);
       navigate(`/app/resumes/${d.resume_id}`);
     },
     onError: (e) => toast(errorMessage(e), "error"),
@@ -113,6 +130,7 @@ function Results({ a, onDeleted }: { a: JobAnalysis; onDeleted: () => void }) {
               ))}
               <Badge>{res.profile_facts.years_experience} yrs dated experience</Badge>
             </div>
+            <PostingLink url={a.source_url} className="mt-2" />
             <button className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-brand-700" onClick={() => setShowMethod(!showMethod)} aria-expanded={showMethod}>
               <Info className="h-4 w-4" aria-hidden /> How this is calculated
             </button>
@@ -128,7 +146,7 @@ function Results({ a, onDeleted }: { a: JobAnalysis; onDeleted: () => void }) {
             <Button variant="secondary" icon={<RefreshCw className="h-4 w-4" />} loading={refresh.isPending} onClick={() => refresh.mutate()}
               title="Re-run after updating your Career DNA">Refresh</Button>
             <Button variant="ghost" icon={<Trash2 className="h-4 w-4" />} aria-label="Delete analysis"
-              onClick={() => { if (confirm("Delete this analysis?")) remove.mutate(); }} />
+              onClick={() => { if (confirm("Delete this analysis? Tailored resumes and applications made from it are kept.")) remove.mutate(); }} />
           </div>
         </div>
         {a.resume_id && (
@@ -152,6 +170,8 @@ function Results({ a, onDeleted }: { a: JobAnalysis; onDeleted: () => void }) {
           );
         })}
       </div>
+
+      <GapQuestions a={a} />
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Card className="p-5">
@@ -207,6 +227,12 @@ function Results({ a, onDeleted }: { a: JobAnalysis; onDeleted: () => void }) {
               })}
             </ul>
           ) : <p className="mt-4 flex-1 text-sm text-muted">No changes suggested — your Career DNA already lines up well.</p>}
+          {resumeOnly > 0 && (
+            <label className="mt-4 flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-0.5 h-4 w-4" checked={useAnswers} onChange={(e) => setUseAnswers(e.target.checked)} />
+              <span>Include my {resumeOnly} resume-only answer{resumeOnly === 1 ? "" : "s"} ({a.resume_answers!.map((x) => x.requirement).join(", ")})</span>
+            </label>
+          )}
           <Button className="mt-4 self-start" icon={<Wand2 className="h-4 w-4" />} loading={tailor.isPending} onClick={() => tailor.mutate()}>
             Create tailored resume{accepted.size ? ` (${accepted.size})` : ""}
           </Button>
@@ -225,7 +251,7 @@ export function JobMatchPage() {
     queryKey: ["job-match", selectedId], enabled: !!selectedId,
     queryFn: () => api.get<JobAnalysis>(`/job-match/${selectedId}`),
   });
-  const [form, setForm] = useState({ jd_text: "", title: "", company: "", country_code: "" });
+  const [form, setForm] = useState({ jd_text: "", title: "", company: "", country_code: "", source_url: "" });
   const set = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
   const analyze = useMutation({
@@ -263,6 +289,8 @@ export function JobMatchPage() {
                   <SelectField label="Country" value={form.country_code} onChange={(e) => set("country_code", e.target.value)}
                     options={[{ value: "", label: "Not specific" }, ...COUNTRIES.map((c) => ({ value: c.code, label: `${c.flag} ${c.name}` }))]} />
                 </div>
+                <InputField label="Link to the job posting (optional)" type="url" maxLength={500} placeholder="https://…"
+                  value={form.source_url} onChange={(e) => set("source_url", e.target.value)} />
                 <Button type="submit" icon={<Sparkles className="h-4 w-4" />} loading={analyze.isPending} disabled={form.jd_text.trim().length < 40}>
                   Analyze match
                 </Button>

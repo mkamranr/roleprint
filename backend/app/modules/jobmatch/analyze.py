@@ -59,8 +59,9 @@ def significant_words(text: str) -> set[str]:
     return {w for w in re.findall(r"[a-z][a-z+#.-]{2,}", text.lower()) if w not in _STOP}
 
 
-def analyze_job_description(jd_text: str, title: str = "", extra_terms: tuple[str, ...] = ()) -> dict:
-    matcher = build_matcher(extra_terms)
+def analyze_job_description(jd_text: str, title: str = "", extra_terms: tuple[str, ...] = (),
+                            extra_aliases: dict[str, tuple[str, ...]] | None = None) -> dict:
+    matcher = build_matcher(extra_terms, extra_aliases)
     lines = [re.sub(r"\s+", " ", ln).strip() for ln in jd_text.replace("\r", "").split("\n")]
     lines = [ln for ln in lines if ln]
 

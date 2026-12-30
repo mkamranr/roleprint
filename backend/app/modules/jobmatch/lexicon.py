@@ -92,7 +92,61 @@ _ALIASES: dict[str, tuple[str, ...]] = {
     "Curriculum Development": (), "Training": ("training delivery",), "AutoCAD": (), "SolidWorks": (), "Revit": (),
     "BIM": (), "CAD": (), "PLC": (), "Embedded Systems": (), "IoT": ("internet of things",), "Blockchain": (),
     "Unity": (), "Unreal Engine": (), "Game Development": (), "Robotics": (), "ROS": (),
+    # AI platforms, agents and LLM tooling
+    "Azure OpenAI": ("azure openai service",), "Azure AI Foundry": ("ai foundry", "azure ai studio"),
+    "Azure AI Search": ("azure cognitive search",), "Semantic Kernel": (), "AutoGen": (), "LangGraph": (),
+    "LlamaIndex": ("llama index", "llama-index"), "CrewAI": ("crew ai",),
+    "AI Agents": ("agentic ai", "ai agent", "multi-agent systems", "agentic workflows"),
+    "Model Context Protocol": ("mcp", "mcp servers"), "OpenAI API": ("openai",), "Ollama": (), "vLLM": (),
+    "Prompt Flow": ("promptflow",), "LLM Evaluation": ("llm evals",), "Fine-tuning": ("fine tuning", "lora", "qlora", "peft"),
+    "Speech Recognition": ("speech to text", "speech-to-text"), "Weaviate": (), "Qdrant": (), "ChromaDB": (),
+    "Milvus": (), "pgvector": (), "Streamlit": (), "Gradio": (), "Pydantic": (), "Microsoft Purview": ("purview",),
+    "Microsoft Fabric": (), "Power Automate": (), "Power Apps": ("powerapps",),
+    # engineering practice, data and IT
+    "DevOps": (), "NoSQL": (), "Azure DevOps": (), "OpenShift": (), "Data Visualization": ("data visualisation",),
+    "Data Pipelines": ("data pipeline",), "Data Modeling": ("data modelling",), "Data Governance": (),
+    "Business Intelligence": (), "ServiceNow": (), "Active Directory": (), "ITIL": (), "VMware": (),
+    "Test Automation": ("automated testing",), "Unit Testing": (), "Test-Driven Development": ("tdd",),
+    "System Design": (), "Software Architecture": (), "Design Patterns": (), "Code Review": ("code reviews",),
+    "Object-Oriented Programming": ("oop",), "SharePoint": (), "Microsoft Office": ("ms office", "office 365", "microsoft 365"),
+    "PowerPoint": ("microsoft powerpoint",), "Workday": (), "Payroll": (), "Zendesk": (), "Mailchimp": (),
+    "Digital Marketing": (), "Data Protection": ("data privacy",), "Regulatory Compliance": (),
+    "Instructional Design": (), "E-Learning": ("elearning",), "Nursing": (), "First Aid": (), "Risk Assessment": (),
+    "Vendor Management": ("supplier management",), "Contract Management": (),
+    "Quality Management": ("quality management systems",), "ISO 9001": (),
+    # more people skills
+    "Strategic Planning": (), "Conflict Resolution": (), "Critical Thinking": (), "Time Management": (),
+    "Attention to Detail": ("detail-oriented",), "Adaptability": (), "Analytical Skills": ("analytical thinking",),
+    "Written Communication": (), "Facilitation": ("workshop facilitation",),
+    # spoken languages (job ads often ask for these; answered into the Languages section)
+    "English": (), "Arabic": (), "French": (), "German": (), "Dutch": (), "Spanish": (), "Portuguese": (),
+    "Italian": (), "Japanese": (), "Korean": (), "Mandarin": ("mandarin chinese",), "Cantonese": (), "Hindi": (),
+    "Urdu": (), "Bengali": ("bangla",), "Tamil": (), "Telugu": (), "Malayalam": (), "Tagalog": ("filipino",),
+    "Russian": (), "Turkish": (), "Polish": (), "Persian": ("farsi",), "Swedish": (), "Greek": (), "Hebrew": (),
 }
+
+# Requirement kinds for the "Do you have this experience?" questions.
+SPOKEN_LANGUAGES = frozenset({
+    "English", "Arabic", "French", "German", "Dutch", "Spanish", "Portuguese", "Italian", "Japanese", "Korean",
+    "Mandarin", "Cantonese", "Hindi", "Urdu", "Bengali", "Tamil", "Telugu", "Malayalam", "Tagalog", "Russian",
+    "Turkish", "Polish", "Persian", "Swedish", "Greek", "Hebrew",
+})
+SOFT_SKILLS = frozenset({
+    "Leadership", "Mentoring", "Communication", "Collaboration", "Problem Solving", "Presentation",
+    "Stakeholder Management", "People Management", "Customer Service", "Negotiation", "Change Management",
+    "Strategic Planning", "Conflict Resolution", "Critical Thinking", "Time Management", "Attention to Detail",
+    "Adaptability", "Analytical Skills", "Written Communication", "Facilitation",
+})
+# Common words that only count as a skill when written as a proper noun ("Polish", not "polish").
+_PROPER_ONLY = frozenset({"R", "Go", "SAS", "Lean", "Tax", "Apache", "Oracle", "Unity", "Training", "Swift", "Spring",
+                          "Workday", "Microsoft Fabric"}) | SPOKEN_LANGUAGES
+
+
+def term_kind(term: str) -> str:
+    """'language' (spoken languages), 'soft' (people skills) or 'skill'."""
+    if term in SPOKEN_LANGUAGES:
+        return "language"
+    return "soft" if term in SOFT_SKILLS else "skill"
 
 
 def _pattern(term: str) -> str:
@@ -106,17 +160,35 @@ def base_vocabulary() -> dict[str, tuple[str, ...]]:
     return dict(_ALIASES)
 
 
-def build_matcher(extra_terms: list[str] | tuple[str, ...] = ()) -> list[tuple[str, re.Pattern]]:
-    """Return [(canonical, compiled pattern)] for the base vocabulary plus user-specific terms."""
-    vocab = dict(base_vocabulary())
-    lower = {k.lower() for k in vocab}
-    for alias_list in vocab.values():
-        lower.update(a.lower() for a in alias_list)
+def build_matcher(extra_terms: list[str] | tuple[str, ...] = (),
+                  extra_aliases: dict[str, tuple[str, ...]] | None = None) -> list[tuple[str, re.Pattern]]:
+    """Return [(canonical, compiled pattern)] for the base vocabulary plus user-specific terms.
+
+    ``extra_aliases`` maps a user's skill name to the other names job ads use for it ("also known as"), so an
+    ad that says "PVA" is matched to the user's "Copilot Studio".
+    """
+    vocab = {k: tuple(v) for k, v in base_vocabulary().items()}
+    owner = {k.lower(): k for k in vocab}
+    for canonical, alias_list in vocab.items():
+        owner.update({a.lower(): canonical for a in alias_list})
     for t in extra_terms:
         t = t.strip()
-        if 2 <= len(t) <= 60 and t.lower() not in lower:
+        if 2 <= len(t) <= 60 and t.lower() not in owner:
             vocab[t] = ()
-            lower.add(t.lower())
+            owner[t.lower()] = t
+    for name, aliases in (extra_aliases or {}).items():
+        name = name.strip()
+        if not 2 <= len(name) <= 60:
+            continue
+        canonical = owner.get(name.lower())
+        if canonical is None:
+            vocab[name] = ()
+            canonical = owner[name.lower()] = name
+        for a in aliases:
+            a = a.strip()
+            if 2 <= len(a) <= 60 and a.lower() not in owner:
+                vocab[canonical] = (*vocab[canonical], a)
+                owner[a.lower()] = canonical
     out = []
     # Longest first so "React Native" wins over "React", "Machine Learning" over "Learning".
     for canonical in sorted(vocab, key=len, reverse=True):
@@ -132,8 +204,7 @@ def find_terms(text: str, matcher: list[tuple[str, re.Pattern]]) -> list[str]:
     found: dict[str, int] = {}
     for canonical, pat in matcher:
         for m in pat.finditer(text):
-            if canonical in ("R", "Go", "SAS", "Lean", "Tax", "Apache", "Oracle", "Unity", "Training", "Swift", "Spring") \
-                    and not _ambiguous_ok(canonical, text, m):
+            if canonical in _PROPER_ONLY and not _ambiguous_ok(canonical, text, m):
                 continue
             if any(m.start() < e and s < m.end() for s, e in taken):
                 continue
@@ -154,7 +225,7 @@ def _ambiguous_ok(term: str, text: str, m: re.Match) -> bool:
     return raw[:1].isupper()
 
 
-def term_pattern(term: str) -> re.Pattern:
+def term_pattern(term: str, aliases: tuple[str, ...] = ()) -> re.Pattern:
     vocab = base_vocabulary()
-    names = [term, *vocab.get(term, ())]
+    names = [term, *vocab.get(term, ()), *aliases]
     return re.compile("|".join(_pattern(n) for n in sorted(set(names), key=len, reverse=True)), re.I)

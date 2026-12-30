@@ -141,6 +141,14 @@ export function EntryModal({
     },
     onError: (e) => setFieldErrors(e instanceof ApiError ? e.fieldErrors() : {}),
   });
+  const remove = useMutation({
+    mutationFn: () => api.delete(`/profile/${kind}/${entry!.id}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["profile"] });
+      qc.invalidateQueries({ queryKey: ["dashboard"] });
+      onClose();
+    },
+  });
 
   if (!def) return null;
   const submit = (e: FormEvent) => {
@@ -157,13 +165,19 @@ export function EntryModal({
       wide={kind === "experiences"}
       footer={
         <>
+          {entry && (
+            <Button variant="ghost" className="mr-auto text-red-600 hover:bg-red-50" icon={<Trash2 className="h-4 w-4" />} loading={remove.isPending}
+              onClick={() => { if (confirm(`Delete this ${def.noun} from your Career DNA? Existing resumes keep their own copy.`)) remove.mutate(); }}>
+              Delete
+            </Button>
+          )}
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
           <Button type="submit" form="entry-form" loading={save.isPending}>Save</Button>
         </>
       }
     >
       <form id="entry-form" onSubmit={submit} className="grid grid-cols-2 gap-4" noValidate>
-        {save.error && <div className="col-span-2"><Alert>{errorMessage(save.error)}</Alert></div>}
+        {(save.error || remove.error) && <div className="col-span-2"><Alert>{errorMessage(save.error ?? remove.error)}</Alert></div>}
         {def.fields.map((f) => {
           const cls = clsx(f.half ? "col-span-2 sm:col-span-1" : "col-span-2");
           const err = fieldErrors[f.key] || (f.key === "end_date" ? fieldErrors[""] : undefined);

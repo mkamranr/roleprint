@@ -3,7 +3,7 @@ import { CheckCircle2, Pencil, Plug, Plus, Trash2, XCircle } from "lucide-react"
 import { useState } from "react";
 import { Alert, Badge, Button, InputField, Modal, SelectField, useToast } from "@/components/ui";
 import { ApiError, api, errorMessage } from "@/lib/api";
-import type { AIKind, AIPreset, AIProvider } from "@/lib/types";
+import type { AIKind, AIPreset, AIProvider, AIReasoning, AITestResult } from "@/lib/types";
 import { AI_STATUS_KEY } from "./AIAssist";
 
 interface FormState {
@@ -16,13 +16,22 @@ interface FormState {
   max_output_tokens: number;
   temperature: number;
   json_mode: boolean;
+  reasoning: AIReasoning;
   enabled: boolean;
 }
 
 const EMPTY: FormState = {
   label: "", kind: "openai_compatible", base_url: "", model: "", api_key: "", timeout_seconds: 60,
-  max_output_tokens: 1500, temperature: 0.2, json_mode: true, enabled: true,
+  max_output_tokens: 1500, temperature: 0.2, json_mode: true, reasoning: "auto", enabled: true,
 };
+
+const REASONING_OPTIONS: { value: AIReasoning; label: string }[] = [
+  { value: "auto", label: "Automatic (recommended)" },
+  { value: "off", label: "Off / as little as possible" },
+  { value: "low", label: "On — low" },
+  { value: "medium", label: "On — medium" },
+  { value: "high", label: "On — high (slowest)" },
+];
 
 function ProviderModal({ basePath, presets, editing, onClose, privateNote }: {
   basePath: string; presets: AIPreset[]; editing: AIProvider | null; onClose: () => void; privateNote: string;
@@ -69,13 +78,19 @@ function ProviderModal({ basePath, presets, editing, onClose, privateNote }: {
           <SelectField label="API type" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as AIKind })}
             options={[{ value: "openai_compatible", label: "OpenAI-compatible (Chat Completions)" }, { value: "anthropic", label: "Anthropic Messages API" }]} />
           <InputField className="sm:col-span-2" label="Base URL" value={f.base_url} placeholder="https://openrouter.ai/api/v1" error={fe.base_url}
-            hint={privateNote} onChange={(e) => setF({ ...f, base_url: e.target.value })} />
-          <InputField label="Model" value={f.model} placeholder={hint || "model identifier"} error={fe.model} onChange={(e) => setF({ ...f, model: e.target.value })} />
+            hint={`${f.kind === "anthropic" ? "For Anthropic: https://api.anthropic.com." : "The URL that ends before /chat/completions, for example https://api.openai.com/v1 or https://openrouter.ai/api/v1."} ${privateNote}`}
+            onChange={(e) => setF({ ...f, base_url: e.target.value })} />
+          <InputField label="Model" value={f.model} placeholder={hint || "model identifier"} error={fe.model}
+            hint="For OpenRouter, the model id as shown there: vendor/model-name (e.g. openai/gpt-4o-mini)."
+            onChange={(e) => setF({ ...f, model: e.target.value })} />
           <InputField label="API key" type="password" autoComplete="off" value={f.api_key} error={fe.api_key}
             placeholder={editing?.has_key ? `Saved (${editing.key_hint}) — leave blank to keep` : "Not needed for most local models"}
             onChange={(e) => { setF({ ...f, api_key: e.target.value }); setClearKey(false); }} />
+          <SelectField label="Reasoning / thinking" value={f.reasoning} options={REASONING_OPTIONS} error={fe.reasoning}
+            hint="For reasoning models (Claude, OpenAI o-series and GPT-5, DeepSeek-R1, Qwen…). Automatic asks for a low level where the endpoint supports it (Anthropic, OpenAI, OpenRouter) and leaves room for thinking. If requests time out, choose Off. Higher levels can give better suggestions but are slower and cost more. Plain models ignore this."
+            onChange={(e) => setF({ ...f, reasoning: e.target.value as AIReasoning })} />
           <InputField label="Timeout (seconds)" type="number" min={5} max={300} value={f.timeout_seconds} error={fe.timeout_seconds}
-            hint="Local models on a CPU can need 120 s or more." onChange={(e) => setF({ ...f, timeout_seconds: Number(e.target.value) })} />
+            hint="Up to 300. Reasoning models may need 90–180 s; local models on a CPU 120 s or more." onChange={(e) => setF({ ...f, timeout_seconds: Number(e.target.value) })} />
           <InputField label="Max output tokens" type="number" min={100} max={8000} value={f.max_output_tokens} error={fe.max_output_tokens}
             onChange={(e) => setF({ ...f, max_output_tokens: Number(e.target.value) })} />
           <InputField label="Temperature" type="number" step={0.1} min={0} max={1.5} value={f.temperature} error={fe.temperature}
@@ -86,7 +101,8 @@ function ProviderModal({ basePath, presets, editing, onClose, privateNote }: {
             <label className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4" checked={f.json_mode} onChange={(e) => setF({ ...f, json_mode: e.target.checked })} />
               Request JSON mode (falls back automatically if the server doesn't support it)</label>
           )}
-          <label className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4" checked={f.enabled} onChange={(e) => setF({ ...f, enabled: e.target.checked })} /> Enabled</label>
+          <label className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4" checked={f.enabled} onChange={(e) => setF({ ...f, enabled: e.target.checked })} />
+            {basePath.startsWith("/admin") ? "Enabled — offer this provider to users" : "Enabled"}</label>
           {editing?.has_key && (
             <label className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4" checked={clearKey} onChange={(e) => { setClearKey(e.target.checked); setF({ ...f, api_key: "" }); }} /> Remove the saved API key</label>
           )}
@@ -94,6 +110,19 @@ function ProviderModal({ basePath, presets, editing, onClose, privateNote }: {
         <p className="text-xs text-muted">API keys are encrypted on the server and never shown again or sent to your browser.</p>
       </div>
     </Modal>
+  );
+}
+
+function TestResult({ result }: { result: AITestResult }) {
+  return (
+    <div className="mt-1 text-xs" role="status">
+      <p className={`flex items-center gap-1 font-medium ${result.ok ? "text-emerald-700" : "text-red-700"}`}>
+        {result.ok ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden /> : <XCircle className="h-3.5 w-3.5 shrink-0" aria-hidden />}{result.message}
+      </p>
+      {result.details?.length ? (
+        <ul className="ml-5 mt-1 list-disc space-y-0.5 text-muted">{result.details.map((d) => <li key={d} className="break-words">{d}</li>)}</ul>
+      ) : null}
+    </div>
   );
 }
 
@@ -105,11 +134,11 @@ export function ProviderManager({ basePath, presets, emptyText, privateNote }: {
   const toast = useToast();
   const list = useQuery({ queryKey: [basePath], queryFn: () => api.get<AIProvider[]>(basePath) });
   const [editing, setEditing] = useState<AIProvider | null | "new">(null);
-  const [results, setResults] = useState<Record<string, { ok: boolean; message: string }>>({});
+  const [results, setResults] = useState<Record<string, AITestResult>>({});
   const test = useMutation({
-    mutationFn: (id: string) => api.post<{ ok: boolean; message: string; duration_ms?: number }>(`${basePath}/${id}/test`),
-    onSuccess: (r, id) => setResults({ ...results, [id]: { ok: r.ok, message: r.ok ? `${r.message} (${((r.duration_ms ?? 0) / 1000).toFixed(1)} s)` : r.message } }),
-    onError: (e, id) => setResults({ ...results, [id]: { ok: false, message: errorMessage(e) } }),
+    mutationFn: (id: string) => api.post<AITestResult>(`${basePath}/${id}/test`),
+    onSuccess: (r, id) => setResults((prev) => ({ ...prev, [id]: r })),
+    onError: (e, id) => setResults((prev) => ({ ...prev, [id]: { ok: false, message: errorMessage(e) } })),
   });
   const remove = useMutation({
     mutationFn: (id: string) => api.delete(`${basePath}/${id}`),
@@ -126,6 +155,7 @@ export function ProviderManager({ basePath, presets, emptyText, privateNote }: {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{p.label}</span>
                 {!p.enabled && <Badge>Disabled</Badge>}
+                {p.reasoning && p.reasoning !== "auto" && <Badge>Reasoning: {p.reasoning}</Badge>}
                 <Badge tone="blue">{p.kind === "anthropic" ? "Anthropic" : "OpenAI-compatible"}</Badge>
                 <span className="ml-auto flex gap-1">
                   <Button size="sm" variant="ghost" icon={<Plug className="h-4 w-4" />} loading={test.isPending && test.variables === p.id} onClick={() => test.mutate(p.id)}>Test</Button>
@@ -135,11 +165,7 @@ export function ProviderManager({ basePath, presets, emptyText, privateNote }: {
                 </span>
               </div>
               <p className="mt-0.5 font-mono text-xs text-muted">{p.model} · {p.base_url}{p.has_key ? ` · key ${p.key_hint}` : " · no key"}</p>
-              {results[p.id] && (
-                <p className={`mt-1 flex items-center gap-1 text-xs ${results[p.id]!.ok ? "text-emerald-700" : "text-red-700"}`}>
-                  {results[p.id]!.ok ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden /> : <XCircle className="h-3.5 w-3.5" aria-hidden />}{results[p.id]!.message}
-                </p>
-              )}
+              {results[p.id] && <TestResult result={results[p.id]!} />}
             </li>
           ))}
         </ul>

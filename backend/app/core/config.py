@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     ai_api_key: str = ""
     ai_timeout_seconds: int = 60
     ai_max_output_tokens: int = 1500
+    # Reasoning / thinking level for the installation-default provider: auto | off | low | medium | high.
+    ai_reasoning: str = "auto"
     ai_user_daily_limit: int = 50
     ai_global_daily_limit: int = 2000
     ai_allow_user_providers: bool = True

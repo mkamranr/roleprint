@@ -28,6 +28,13 @@ class LockIn(BaseModel):
     lock_version: int = Field(ge=1)
 
 
+def _out(db: Session, r) -> dict:
+    """A resume plus, for tailored resumes, how much of their job description this version covers."""
+    from app.modules.jobmatch.service import resume_job_match
+
+    return service.resume_out(r) | {"job_match": resume_job_match(db, r)}
+
+
 @router.get("", response_model=list[ResumeSummaryOut])
 def list_resumes(
     status_filter: str | None = Query(default=None, alias="status", pattern="^(active|archived)$"),
@@ -44,14 +51,14 @@ def create_resume(body: ResumeCreate, user: User = Depends(current_user), db: Se
 
 @router.get("/{resume_id}", response_model=ResumeOut)
 def get_resume(resume_id: uuid.UUID, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    return service.resume_out(service.get_owned(db, user.id, resume_id))
+    return _out(db, service.get_owned(db, user.id, resume_id))
 
 
 @router.patch("/{resume_id}", response_model=ResumeOut)
 def patch_resume(
     resume_id: uuid.UUID, body: ResumePatch, user: User = Depends(current_user), db: Session = Depends(get_db)
 ):
-    return service.resume_out(service.update(db, user.id, resume_id, body))
+    return _out(db, service.update(db, user.id, resume_id, body))
 
 
 @router.delete("/{resume_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -70,7 +77,7 @@ def duplicate_resume(
 def refresh_from_profile(
     resume_id: uuid.UUID, body: LockIn, user: User = Depends(current_user), db: Session = Depends(get_db)
 ):
-    return service.resume_out(service.refresh_from_profile(db, user.id, resume_id, body.lock_version))
+    return _out(db, service.refresh_from_profile(db, user.id, resume_id, body.lock_version))
 
 
 @router.get("/{resume_id}/versions", response_model=list[VersionOut])

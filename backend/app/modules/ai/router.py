@@ -19,6 +19,7 @@ class _M(BaseModel):
 
 
 Kind = Literal["openai_compatible", "anthropic"]
+Reasoning = Literal["auto", "off", "low", "medium", "high"]
 
 
 class ProviderIn(_M):
@@ -31,6 +32,7 @@ class ProviderIn(_M):
     max_output_tokens: int = Field(default=1500, ge=100, le=8000)
     temperature: float = Field(default=0.2, ge=0, le=1.5)
     json_mode: bool = True
+    reasoning: Reasoning = "auto"
     enabled: bool = True
 
 
@@ -44,6 +46,7 @@ class ProviderPatch(_M):
     max_output_tokens: Optional[int] = Field(default=None, ge=100, le=8000)
     temperature: Optional[float] = Field(default=None, ge=0, le=1.5)
     json_mode: Optional[bool] = None
+    reasoning: Optional[Reasoning] = None
     enabled: Optional[bool] = None
 
 
@@ -64,9 +67,13 @@ class ActionIn(_M):
     job_analysis_id: Optional[uuid.UUID] = None
     cover_letter_id: Optional[uuid.UUID] = None
     country_code: Optional[str] = Field(default=None, min_length=2, max_length=2)
+    # gap_bullet: which job-match question, which role/project ("exp:<id>" / "proj:<id>") and the user's draft.
+    question_key: Optional[str] = Field(default=None, max_length=20)
+    where: Optional[str] = Field(default=None, max_length=60)
+    draft: Optional[str] = Field(default=None, max_length=300)
 
 
-Action = Literal["summary", "bullets", "tailor", "country", "cover_letter", "interview"]
+Action = Literal["summary", "bullets", "tailor", "country", "cover_letter", "interview", "gap_bullet"]
 
 
 class ResumeChange(_M):

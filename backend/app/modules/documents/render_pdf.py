@@ -87,7 +87,8 @@ def _section_heading(sec: Section, s: _Styles, width: float) -> list:
 
 
 def _entry_flowables(e: Entry, s: _Styles, width: float) -> list[list]:
-    """Return blocks; the first block (heading + metadata + first bullet) is kept together."""
+    """Return blocks, each kept together: heading + metadata + first bullet, then one block per further bullet
+    (the last one carrying tools and link). Entries with up to three bullets are a single block."""
     head: list = []
     if e.heading or e.dates:
         if e.dates:
@@ -112,13 +113,16 @@ def _entry_flowables(e: Entry, s: _Styles, width: float) -> list[list]:
         head.append(bullets[0])
     blocks: list[list] = [head]
     blocks.extend([b] for b in bullets[1:])
-    tail: list = []
+    # Tools and link lines stay with the last bullet rather than starting a page on their own.
     if e.tags:
-        tail.append(Paragraph(_e(e.tags), s.tags))
+        blocks[-1].append(Paragraph(_e(e.tags), s.tags))
     if e.url:
-        tail.append(Paragraph(_e(e.url), s.tags))
-    tail.append(Spacer(1, 4 * s.d))
-    blocks.append(tail)
+        blocks[-1].append(Paragraph(_e(e.url), s.tags))
+    # A long entry may break between bullets (otherwise one that doesn't fit leaves a big gap at the bottom
+    # of the page); short entries are kept whole.
+    if len(bullets) <= 3:
+        blocks = [[f for b in blocks for f in b]]
+    blocks[-1].append(Spacer(1, 4 * s.d))
     return blocks
 
 

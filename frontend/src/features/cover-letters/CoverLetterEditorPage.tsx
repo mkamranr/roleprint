@@ -7,7 +7,7 @@ import { Alert, Button, Card, InputField, Modal, PageLoader, SelectField, useToa
 import { ApiError, api, download, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { AIRunResult, AITextSuggestion, CoverLetter, CoverLetterContent } from "@/lib/types";
-import { AIGate, AskUser, DataPreviewButton, SuggestionReview, applyError, type ApprovedChange } from "@/features/ai/AIAssist";
+import { AIGate, AIUnavailableNote, AskUser, DataPreviewButton, SuggestionReview, applyError, type ApprovedChange } from "@/features/ai/AIAssist";
 import { useTemplates } from "@/features/resumes/CreateResumeModal";
 
 const PLACEHOLDER = /\[[^\]\n]{3,}\]/g;
@@ -221,6 +221,7 @@ export function CoverLetterEditorPage() {
         <Button icon={<FileDown className="h-4 w-4" />} loading={exporting === "pdf"} disabled={!!exporting} onClick={() => doExport("pdf")}>Export PDF</Button>
       </div>
 
+      <AIUnavailableNote className="mb-4" />
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}
       {placeholders > 0 && (
         <div className="mb-4"><Alert tone="amber">

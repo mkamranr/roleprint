@@ -103,6 +103,8 @@ class Skill(ProfileEntry, Base):
     category: Mapped[str] = mapped_column(String(80), default="", nullable=False)
     proficiency: Mapped[str] = mapped_column(String(20), default="", nullable=False)
     last_used: Mapped[str] = mapped_column(String(DATE_LEN), default="", nullable=False)
+    # Other names job ads use for this skill, comma separated ("GenAI, Gen AI"); Job Match looks for them too.
+    aliases: Mapped[str] = mapped_column(String(255), default="", nullable=False)
 
     evidence: Mapped[list["SkillEvidence"]] = relationship(cascade="all, delete-orphan", lazy="selectin")
 

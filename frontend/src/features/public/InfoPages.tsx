@@ -154,6 +154,7 @@ const HELP: { id: string; title: string; body: ReactNode }[] = [
   </> },
   { id: "export", title: "Exporting PDF and DOCX", body: <>
     <p>Exports are real text, not images. After each export, Roleprint reads the file back and reports whether the text and section order came through. If a check warns you, the Quality tab explains why.</p>
+    <p>The Word file uses the same fonts, colours and headings as the PDF (Arial or Times New Roman, which every word processor has). Two-column templates are laid out in one column in Word, so the file stays easy to edit. Long entries can continue on the next page between bullet points; short ones are kept together.</p>
   </> },
   { id: "job-match", title: "Job Match and tailoring", body: <>
     <p>Paste a job description in <Link to="/app/job-match">Job Match</Link>. Each requirement is marked Supported, Partial or Gap, with the evidence from your profile. The coverage indicator is a content comparison, not an ATS score, and the formula is shown with it.</p>
@@ -163,7 +164,9 @@ const HELP: { id: string; title: string; body: ReactNode }[] = [
     <p>The Country tab in the editor shows conventions for the target country: page size, spelling, length, photos and personal details, each with its source and review date. Employer instructions always take precedence.</p>
   </> },
   { id: "ai", title: "Optional AI assistance", body: <>
-    <p>If your administrator has enabled AI, turn it on in <Link to="/app/settings#ai">Settings → AI assistance</Link>, choose a provider and give consent. You can also add your own provider. That can be a local model (Ollama, LM Studio or any OpenAI-compatible server) or an API such as OpenRouter.</p>
+    <p>If your administrator has enabled AI, turn it on in <Link to="/app/settings#ai">Settings → AI assistance</Link>, choose a provider and give consent. You can also add your own provider. That can be a local model (Ollama, LM Studio or any OpenAI-compatible server) or an API such as OpenRouter (base URL <code>https://openrouter.ai/api/v1</code>, model id as shown there, e.g. <code>vendor/model-name</code>). Until AI is ready, the AI tab tells you exactly what is missing.</p>
+    <p><strong>Reasoning / thinking</strong> controls how much reasoning models (Claude, OpenAI o-series and GPT-5, DeepSeek-R1, Qwen…) think before answering. <em>Automatic</em> asks for a low level where the provider supports it. Choose <em>Off</em> if requests time out; higher levels can give better suggestions but are slower and cost more. Plain models ignore it.</p>
+    <p><em>Test</em> next to a provider sends a tiny request and shows the model, response time, a short reply, whether the model used reasoning, token usage, and any settings Roleprint had to adjust for that model.</p>
     <p>Use <em>What will be sent?</em> to preview a request. Suggestions that add numbers, tools or claims not found in your profile are flagged and start unticked. Nothing changes until you approve it.</p>
   </> },
   { id: "data", title: "Your data", body: <>
@@ -173,7 +176,7 @@ const HELP: { id: string; title: string; body: ReactNode }[] = [
     <ul>
       <li><strong>“This resume was changed in another tab or device”</strong>: reload to get the latest version, then reapply your change.</li>
       <li><strong>Scanned PDF can't be imported</strong>: the file contains images of text. Upload the original DOCX, or a PDF saved from a word processor.</li>
-      <li><strong>AI request failed or timed out</strong>: local models can be slow on first load, so try again. If it keeps failing, use <em>Test</em> next to the provider in Settings to see the exact error.</li>
+      <li><strong>AI request failed or timed out</strong>: local models can be slow on first load, so try again. A reasoning model may think for longer than the timeout: set <em>Reasoning / thinking</em> to Off or Low, choose a faster model, or raise the timeout (up to 300 seconds). Use <em>Test</em> next to the provider in Settings to see the exact error.</li>
       <li><strong>Too many requests</strong>: rate limits protect the service. Wait a minute and retry.</li>
     </ul>
   </> },

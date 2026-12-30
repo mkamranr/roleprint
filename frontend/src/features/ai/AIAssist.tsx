@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, Eye, ShieldCheck, TriangleAlert } from "lucide-react";
+import { Bot, Eye, Info, ShieldCheck, TriangleAlert } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Alert, Badge, Button, Modal, useToast } from "@/components/ui";
 import { ApiError, api, errorMessage } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import type { AIAction, AIPreview, AIStatus, AITextSuggestion } from "@/lib/types";
 
 export const AI_STATUS_KEY = ["ai", "status"] as const;
@@ -44,12 +45,12 @@ export function AIGate({ children, compact }: { children: (status: AIStatus) => 
   if (st.isLoading) return <p className="text-sm text-muted">Checking AI settings…</p>;
   if (st.isError || !st.data) return <Alert>{errorMessage(st.error)}</Alert>;
   const s = st.data;
-  if (!s.available) return <Alert tone="blue">AI assistance is turned off on this installation. Everything else works without it.</Alert>;
+  if (!s.available) return <Alert tone="blue">{s.reason || "AI assistance is turned off on this installation. Everything else works without it."}</Alert>;
   if (!s.enabled || !s.selected) {
     return (
       <div className="rounded-lg border border-line p-4 text-sm">
         <p className="flex items-center gap-2 font-semibold"><Bot className="h-4 w-4 text-brand-600" aria-hidden /> AI assistance is optional</p>
-        <p className="mt-1 text-muted">{!s.selected ? "No AI provider is set up yet. Add your own (a local model or an API key) in Settings." : "Turn it on in Settings to get wording suggestions you can review and approve."}</p>
+        <p className="mt-1 text-muted">{s.reason || "Turn it on in Settings to get wording suggestions you can review and approve."}</p>
         <Link to="/app/settings#ai" className="mt-2 inline-block font-medium text-brand-700">Open AI settings</Link>
       </div>
     );
@@ -65,6 +66,24 @@ export function AIGate({ children, compact }: { children: (status: AIStatus) => 
       )}
       {children(s)}
     </>
+  );
+}
+
+/**
+ * Shown where an AI button would be when AI is off for the whole installation (the button is hidden then), so
+ * administrators can see why and where to turn it on. Other users see nothing: they cannot change it, and the
+ * rest of Roleprint works without AI.
+ */
+export function AIUnavailableNote({ className }: { className?: string }) {
+  const { me } = useAuth();
+  const isAdmin = me?.user.role === "admin";
+  const st = useAIStatus(isAdmin && !me?.ai_available);
+  if (!isAdmin || me?.ai_available || !st.data?.reason) return null;
+  return (
+    <p className={`flex items-start gap-1.5 text-xs text-muted ${className ?? ""}`}>
+      <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+      <span>AI suggestions are not available. {st.data.reason} <Link to="/app/admin" className="font-medium text-brand-700">Admin Console</Link></span>
+    </p>
   );
 }
 

@@ -32,6 +32,14 @@ function download(filename: string, data: unknown) {
   URL.revokeObjectURL(url);
 }
 
+/** Why AI is unavailable (installation switch vs. administrator), from the status endpoint. */
+function AIOff() {
+  const st = useAIStatus();
+  return (
+    <Alert tone="blue">{st.data?.reason || "AI features are turned off on this installation."} Editing, templates, quality checks and exports all work without AI.</Alert>
+  );
+}
+
 function AISettings({ onMe }: { onMe: (m: Me) => void }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -79,7 +87,8 @@ function AISettings({ onMe }: { onMe: (m: Me) => void }) {
         <SelectField label="Provider" value={s.selected?.ref ?? ""} onChange={(e) => prefs.mutate({ provider_ref: e.target.value })}
           hint="Changing provider asks for your consent again."
           options={s.providers.map((p) => ({ value: p.ref, label: `${p.label} · ${p.model}${p.scope === "user" ? " (yours)" : " (shared)"}` }))} />
-      ) : <p className="text-muted">No provider is available yet{s.allow_user_providers ? " — add your own below." : ". Ask your administrator to add one."}</p>}
+      ) : <p className="text-muted">{s.reason_code === "no_provider" ? s.reason
+        : `No provider is available yet${s.allow_user_providers ? " — add your own below." : ". Ask your administrator to add one."}`}</p>}
       {s.enabled && s.selected && !s.consented && <ConsentCard status={s} />}
       {s.consented && (
         <p className="flex flex-wrap items-center gap-2 text-muted">You've agreed to use {s.selected?.label}. {s.used_today}/{s.daily_limit} requests used today.
@@ -178,9 +187,7 @@ export function SettingsPage() {
 
       <div id="ai">
         <Section icon={<Bot className="h-4 w-4 text-brand-600" />} title="AI assistance" desc="Optional. Roleprint works fully without AI.">
-          {me.ai_available ? <AISettings onMe={setMe} /> : (
-            <Alert tone="blue">AI features are turned off on this installation. Editing, templates, quality checks and exports all work without AI.</Alert>
-          )}
+          {me.ai_available ? <AISettings onMe={setMe} /> : <AIOff />}
           <p className="mt-3 text-xs text-muted">AI suggestions always need your approval before they change anything. Roleprint never sends your data anywhere unless you ask for a suggestion.</p>
         </Section>
       </div>

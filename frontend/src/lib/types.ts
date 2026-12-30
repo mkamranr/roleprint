@@ -93,6 +93,7 @@ export interface Skill extends Entry {
   category: string;
   proficiency: string;
   last_used: string;
+  aliases: string;
   evidence_experience_ids: string[];
   evidence_project_ids: string[];
 }
@@ -242,9 +243,21 @@ export interface ResumeSummary {
   updated_at: string;
 }
 
+export interface ResumeJobMatch {
+  analysis_id: string;
+  title: string;
+  company: string;
+  /** How much of the job this resume version shows (what is visible in it now). */
+  coverage: number;
+  /** The same job matched against the whole Career DNA. */
+  profile_coverage: number;
+}
+
 export interface Resume extends ResumeSummary {
   content: ResumeContent;
   style: ResumeStyle;
+  job_analysis_id?: string | null;
+  job_match?: ResumeJobMatch | null;
 }
 
 export interface ResumeVersion {
@@ -475,12 +488,53 @@ export interface JobAnalysisSummary {
   updated_at: string;
   coverage: number;
   counts: Partial<Record<MatchStatus, number>>;
+  source_url?: string;
 }
 
 export interface JobAnalysis extends JobAnalysisSummary {
   jd_text: string;
   analysis: { title: string; seniority: string; responsibilities: string[]; keywords: string[] };
   result: MatchResult;
+  questions?: GapQuestion[];
+  places?: { value: string; label: string }[];
+  resume_answers?: GapResumeAnswer[];
+}
+
+/** "Do you have this experience?" for a job requirement that Career DNA does not show yet. */
+export interface GapQuestion {
+  key: string;
+  requirement: string;
+  kind: "skill" | "soft" | "language";
+  /** Already in the Skills list; the question is how to back it up with a role or project. */
+  strengthen: boolean;
+  status: MatchStatus;
+  importance: "required" | "preferred";
+  question: string;
+  context: string;
+  previous: "yes" | "no" | "resume" | null;
+}
+
+export interface GapResumeAnswer {
+  requirement: string;
+  kind: "skill" | "soft" | "language";
+  where: string;
+  detail: string;
+}
+
+export interface GapAnswerResult {
+  analysis: JobAnalysis;
+  message: string;
+  coverage_before: number;
+  coverage_after: number;
+}
+
+export interface AIGapBulletResult {
+  requirement: string;
+  target: string;
+  suggestions: { text: string; rationale: string }[];
+  removed: number;
+  removed_reasons: string[];
+  ask_user: string[];
 }
 
 /* ------------------------------------------------------------------ Quality Lab */
@@ -555,6 +609,7 @@ export interface ApplicationPack {
 
 /* ---------------------------------------------------------------- optional AI */
 export type AIKind = "openai_compatible" | "anthropic";
+export type AIReasoning = "auto" | "off" | "low" | "medium" | "high";
 
 export interface AIPreset {
   key: string;
@@ -580,8 +635,19 @@ export interface AIProvider {
   max_output_tokens: number;
   temperature: number;
   json_mode: boolean;
+  reasoning: AIReasoning;
   enabled: boolean;
   updated_at: string;
+}
+
+/** Result of "Test" on a provider: one tiny request with the saved settings. */
+export interface AITestResult {
+  ok: boolean;
+  message: string;
+  code?: string;
+  duration_ms?: number;
+  /** Human-readable lines: model, response time, reply excerpt, reasoning, tokens, adjustments, tips. */
+  details?: string[];
 }
 
 export interface AIChoice {
@@ -594,6 +660,9 @@ export interface AIChoice {
 
 export interface AIStatus {
   available: boolean;
+  /** What is missing before AI can be used ("" when nothing is; consent is handled separately). */
+  reason_code: "" | "ai_disabled" | "ai_not_enabled" | "no_provider";
+  reason: string;
   enabled: boolean;
   redact_contact: boolean;
   allow_user_providers: boolean;
@@ -615,7 +684,7 @@ export interface AIPolicy {
   allow_private_endpoints: boolean;
 }
 
-export type AIAction = "summary" | "bullets" | "tailor" | "country" | "cover_letter" | "interview";
+export type AIAction = "summary" | "bullets" | "tailor" | "country" | "cover_letter" | "interview" | "gap_bullet";
 
 export interface AITextSuggestion {
   section_id?: string;

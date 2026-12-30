@@ -13,6 +13,8 @@ from app.modules.jobmatch.analyze import significant_words
 from app.modules.jobmatch.lexicon import term_pattern
 
 WEIGHTS = {"required": 2, "preferred": 1}
+# Marks achievement bullets the user wrote while answering "Do you have this experience?".
+ANSWER_NOTE = "Added from a job-match answer"
 CREDIT = {"supported": 1.0, "partial": 0.5, "gap": 0.0}
 _DEGREE_RANK = {"bachelor": 1, "master": 2, "phd": 3}
 _DEGREE_PATTERNS = [
@@ -84,8 +86,12 @@ def _sources(profile: dict) -> list[dict]:
     for ed in profile["education"]:
         units.append({"kind": "education", "id": ed["id"], "label": ed["qualification"] or ed["institution"],
                       "strength": "evidence", "text": f"{ed['qualification']} {ed['field_of_study']} {ed['details']}"})
+    for lang in profile.get("languages", []):
+        # A spoken language in the Languages section is the evidence a job ad asks for.
+        units.append({"kind": "language", "id": lang["id"], "label": lang["name"], "strength": "evidence",
+                      "text": f"{lang['name']} {lang.get('proficiency', '')}"})
     for s in profile["skills"]:
-        linked = bool(s["evidence_experience_ids"] or s["evidence_project_ids"])
+        linked = bool(s.get("evidence_experience_ids") or s.get("evidence_project_ids"))
         units.append({"kind": "skill", "id": s["id"], "label": s["name"],
                       "strength": "evidence" if linked else "claim", "text": s["name"]})
     p = profile["profile"]
@@ -99,8 +105,19 @@ def _snippet(text: str, m: re.Match) -> str:
     return ("…" if s else "") + text[s:e].strip() + ("…" if e < len(text) else "")
 
 
-def _term_evidence(term: str, units: list[dict]) -> tuple[str, list[dict]]:
-    pat = term_pattern(term)
+def user_aliases(profile: dict) -> dict[str, tuple[str, ...]]:
+    """Skill name -> the "also known as" names the user gave it."""
+    out: dict[str, tuple[str, ...]] = {}
+    for s in profile.get("skills", []):
+        names = tuple(a.strip() for a in (s.get("aliases") or "").split(",") if len(a.strip()) >= 2)
+        if names:
+            out[s["name"]] = names
+    return out
+
+
+def _term_evidence(term: str, units: list[dict],
+                   aliases: dict[str, tuple[str, ...]] | None = None) -> tuple[str, list[dict]]:
+    pat = term_pattern(term, (aliases or {}).get(term, ()))
     evidence: list[dict] = []
     seen: set[tuple[str, str]] = set()
     for u in units:
@@ -129,6 +146,7 @@ def match_profile(analysis: dict, profile: dict) -> dict:
     years_have = total_experience_years(profile["experiences"])
     degree_have = highest_degree(profile["education"])
     term_cache: dict[str, tuple[str, list[dict]]] = {}
+    aliases = user_aliases(profile)
     results: list[dict] = []
 
     for req in analysis["requirements"]:
@@ -138,7 +156,7 @@ def match_profile(analysis: dict, profile: dict) -> dict:
         if req["kind"] == "skill":
             for t in req["terms"]:
                 if t not in term_cache:
-                    term_cache[t] = _term_evidence(t, units)
+                    term_cache[t] = _term_evidence(t, units, aliases)
                 st, ev = term_cache[t]
                 term_status[t] = st
                 evidence.extend(ev)
@@ -168,7 +186,7 @@ def match_profile(analysis: dict, profile: dict) -> dict:
                 # "5+ years of Python": total years alone isn't proof of years in that specific skill.
                 for t in req["terms"]:
                     if t not in term_cache:
-                        term_cache[t] = _term_evidence(t, units)
+                        term_cache[t] = _term_evidence(t, units, aliases)
                     term_status[t] = term_cache[t][0]
                     evidence = term_cache[t][1][:3] + evidence
                 if any(s == "gap" for s in term_status.values()):
@@ -225,7 +243,7 @@ def match_profile(analysis: dict, profile: dict) -> dict:
     keywords = []
     for t in analysis["keywords"]:
         if t not in term_cache:
-            term_cache[t] = _term_evidence(t, units)
+            term_cache[t] = _term_evidence(t, units, aliases)
         st, ev = term_cache[t]
         keywords.append({"term": t, "status": {"supported": "evidenced", "partial": "claimed", "gap": "missing"}[st],
                          "sources": [e["label"] for e in ev[:3]]})
@@ -289,9 +307,12 @@ def build_suggestions(analysis: dict, result: dict, profile: dict, country_order
                     "detail": f"Move {', '.join(matched_skills[:6])} to the top of your skills list.",
                     "why": "Recruiters scan the first items; these match the job's requirements.", "payload": {"names": matched_skills}})
 
+    # Lines written while answering the job's questions stay last in their role (see apply_suggestions).
+    answered = {b["text"] for e in profile["experiences"] for b in e["bullets"] if b.get("evidence_note") == ANSWER_NOTE}
     by_exp: dict[str, list[str]] = {}
     for a in result["recommended_achievements"]:
-        by_exp.setdefault(a["experience_id"], []).append(a["text"])
+        if a["text"] not in answered:
+            by_exp.setdefault(a["experience_id"], []).append(a["text"])
     for e in profile["experiences"]:
         bullets = by_exp.get(e["id"])
         if bullets and e["bullets"] and e["bullets"][0]["text"] != bullets[0]:
@@ -323,8 +344,17 @@ def build_suggestions(analysis: dict, result: dict, profile: dict, country_order
     return out
 
 
-def apply_suggestions(content: dict, suggestions: list[dict], accepted: set[str]) -> tuple[dict, list[str]]:
-    """Apply accepted suggestions to a resume content copy. Returns (content, applied ids)."""
+def line_key(text: str) -> str:
+    return text.strip().rstrip(".!? ").lower()
+
+
+def apply_suggestions(content: dict, suggestions: list[dict], accepted: set[str],
+                      keep_last: set[str] | frozenset[str] = frozenset()) -> tuple[dict, list[str]]:
+    """Apply accepted suggestions to a resume content copy. Returns (content, applied ids).
+
+    ``keep_last`` holds line_key()s of achievements added from job-match answers: when bullets are reordered by
+    relevance they stay at the end of their role (the line written for a requirement would otherwise lead).
+    """
     c = copy.deepcopy(content)
     sections = {s["type"]: s for s in c["sections"]}
     applied: list[str] = []
@@ -339,7 +369,9 @@ def apply_suggestions(content: dict, suggestions: list[dict], accepted: set[str]
             for it in sections["experience"]["items"]:
                 if it.get("source_id") == pl["experience_id"]:
                     first = [b for b in pl["bullets"] if b in it["bullets"]]
-                    it["bullets"] = first + [b for b in it["bullets"] if b not in first]
+                    ordered = first + [b for b in it["bullets"] if b not in first]
+                    it["bullets"] = [b for b in ordered if line_key(b) not in keep_last] + \
+                        [b for b in ordered if line_key(b) in keep_last]
         elif kind == "add_skill" and "skills" in sections:
             items = sections["skills"]["items"]
             if not any(i["title"].lower() == pl["name"].lower() for i in items):
@@ -357,3 +389,52 @@ def apply_suggestions(content: dict, suggestions: list[dict], accepted: set[str]
             continue
         applied.append(s["id"])
     return c, applied
+
+
+# ------------------------------------------------------------------ coverage of one resume version
+def content_profile(content: dict) -> dict:
+    """Read a resume's visible content as a Career DNA-shaped profile, so it can be scored by match_profile()."""
+    prof: dict = {"profile": {"headline": (content.get("header") or {}).get("headline", ""), "summary": ""},
+                  "experiences": [], "projects": [], "certifications": [], "education": [], "skills": [],
+                  "languages": []}
+    n = 0
+    for sec in content.get("sections", []):
+        if not sec.get("visible", True):
+            continue
+        kind = sec.get("type")
+        if kind == "summary":
+            prof["profile"]["summary"] = sec.get("text", "")
+            continue
+        for it in sec.get("items", []):
+            if not it.get("visible", True):
+                continue
+            n += 1
+            iid = f"c{n}"
+            title, sub, text = it.get("title", ""), it.get("subtitle", ""), it.get("text", "")
+            bullets = [b for b in it.get("bullets", []) if b]
+            techs = list(it.get("technologies", []))
+            if kind == "experience":
+                prof["experiences"].append({
+                    "id": iid, "title": title, "employer": sub, "description": text, "technologies": techs,
+                    "bullets": [{"text": b, "metric": ""} for b in bullets], "start_date": it.get("start_date", ""),
+                    "end_date": it.get("end_date", ""), "is_current": it.get("is_current", False)})
+            elif kind == "skills":
+                prof["skills"].append({"id": iid, "name": title, "aliases": "",
+                                       "evidence_experience_ids": [], "evidence_project_ids": []})
+            elif kind == "education":
+                prof["education"].append({"id": iid, "qualification": title, "institution": sub,
+                                          "field_of_study": "", "details": "\n".join([text, *bullets])})
+            elif kind == "certifications":
+                prof["certifications"].append({"id": iid, "name": title, "issuer": sub})
+            elif kind == "languages":
+                prof["languages"].append({"id": iid, "name": title, "proficiency": sub})
+            else:  # projects, volunteering, awards, publications, custom: evidence written in the resume
+                prof["projects"].append({"id": iid, "name": title, "role": sub, "technologies": techs,
+                                         "description": "\n".join([text, *bullets])})
+    return prof
+
+
+def content_coverage(analysis: dict, content: dict) -> int:
+    """How much of a job's requirements one resume version shows (visible content only), on the same scale as the
+    Career DNA coverage indicator."""
+    return match_profile(analysis, content_profile(content))["coverage"]["score"]

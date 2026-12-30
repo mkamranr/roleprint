@@ -29,6 +29,8 @@ class AIProvider(UUIDPk, Timestamps, Base):
     max_output_tokens: Mapped[int] = mapped_column(Integer, default=1500, nullable=False)
     temperature: Mapped[float] = mapped_column(Float, default=0.2, nullable=False)
     json_mode: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Reasoning / thinking level: auto | off | low | medium | high (see providers.REASONING_LEVELS).
+    reasoning: Mapped[str] = mapped_column(String(10), default="auto", server_default="auto", nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
 

@@ -95,9 +95,19 @@ class PingOut(_Out):
     ok: bool
 
 
+class GapBulletSuggestion(_Out):
+    text: str = Field(min_length=1, max_length=600)
+    rationale: str = Field(default="", max_length=400)
+
+
+class GapBulletOut(_Out):
+    suggestions: list[GapBulletSuggestion] = Field(default_factory=list, max_length=5)
+    ask_user: list[str] = Field(default_factory=list, max_length=5)
+
+
 SCHEMAS: dict[str, type[_Out]] = {
     "summary": SummaryOut, "bullets": BulletsOut, "tailor": TailorOut, "country": CountryOut,
-    "cover_letter": CoverLetterOut, "interview": InterviewOut, "ping": PingOut,
+    "cover_letter": CoverLetterOut, "interview": InterviewOut, "ping": PingOut, "gap_bullet": GapBulletOut,
 }
 
 TASKS: dict[str, str] = {
@@ -141,6 +151,20 @@ TASKS: dict[str, str] = {
         '"kind": "strength" | "gap" | "general"}]}'
     ),
     "ping": 'Reply with {"ok": true}.\nShape: {"ok": boolean}',
+    "gap_bullet": (
+        "Write one resume achievement bullet for DATA.target (a role or project) showing how the person used "
+        "DATA.requirement there, so the resume answers what the job asks for in DATA.job_says. Give up to 3 "
+        "alternative versions. Match the style of DATA.target.existing_bullets closely: the same tense (present "
+        "tense if DATA.target.current is true, otherwise past), the same kind of opening (for example a strong "
+        "action verb), a similar length, the same ending punctuation (end with a full stop only if they do) and the "
+        "same way of writing numbers. If there are no existing bullets, write one concise sentence starting with a "
+        "strong action verb. Use only facts in DATA.target, DATA.other_experience and DATA.skills, plus the "
+        "person's own words in DATA.draft (it may be empty); keep every fact in the draft. Name DATA.requirement in "
+        "the bullet. Do not add any other skill or tool from the job, and never invent numbers, team sizes or "
+        "results. Each version must be at most 280 characters. In \"ask_user\", ask for a missing result, scale or "
+        "metric that would make it stronger.\n"
+        'Shape: {"suggestions": [{"text": string, "rationale": string}], "ask_user": [string]}'
+    ),
 }
 
 
@@ -150,15 +174,49 @@ def user_message(action: str, data: dict) -> str:
     return f"TASK:\n{TASKS[action]}\n\n<data>\n{blob}\n</data>"
 
 
-def _extract_json(text: str) -> object:
-    t = text.strip()
-    t = re.sub(r"^```(?:json)?\s*|\s*```$", "", t, flags=re.I)
-    # Reasoning models may prepend thinking; take the outermost JSON object.
-    t = re.sub(r"<think>.*?</think>", "", t, flags=re.S | re.I).strip()
+_THINK_BLOCK = re.compile(r"<(think|thinking|reasoning)>.*?</\1\s*>", re.S | re.I)
+_THINK_CLOSE = re.compile(r"^.*?</(?:think|thinking|reasoning)\s*>", re.S | re.I)  # opening tag was cut off
+_THINK_OPEN = re.compile(r"<(?:think|thinking|reasoning)>.*$", re.S | re.I)  # reply cut off while thinking
+_FENCE = re.compile(r"```(?:json)?\s*(\{.*\})\s*```", re.S | re.I)
+
+
+def extract_json(text: str | None) -> dict | None:
+    """The JSON object in a model's reply, or None.
+
+    Tolerates what reasoning and older models add around it: <think>/<thinking>/<reasoning> blocks (also a
+    dangling closing tag when the server cut off the opening one), Markdown code fences, and prose before or
+    after the JSON. Falls back to the outermost {...}.
+    """
+    t = _THINK_BLOCK.sub("", text or "")
+    t = _THINK_CLOSE.sub("", t, count=1)
+    t = _THINK_OPEN.sub("", t).strip()
+    candidates = [t]
+    m = _FENCE.search(t)
+    if m:
+        candidates.append(m.group(1))
     start, end = t.find("{"), t.rfind("}")
-    if start < 0 or end <= start:
+    if 0 <= start < end:
+        candidates.append(t[start:end + 1])
+    for c in candidates:
+        try:
+            data = json.loads(c)
+        except ValueError:
+            continue
+        if isinstance(data, dict):
+            return data
+    return None
+
+
+def _extract_json(text: str) -> object:
+    data = extract_json(text)
+    if data is None:
         raise ValueError("no JSON object")
-    return json.loads(t[start:end + 1])
+    return data
+
+
+def json_schema(action: str) -> dict:
+    """JSON Schema of an action's output, for endpoints that can enforce one (sent non-strict)."""
+    return SCHEMAS[action].model_json_schema()
 
 
 class InvalidOutput(Exception):

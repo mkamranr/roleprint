@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import AppError, NotFound
+from app.modules.audit.models import record_audit
 from app.modules.profiles import models as m
 from app.modules.profiles import schemas as s
 
@@ -168,6 +169,21 @@ def delete_entry(db: Session, owner_id: uuid.UUID, kind: EntryKind, entry_id: uu
     obj = _get_owned(db, owner_id, kind, entry_id)
     db.delete(obj)
     db.commit()
+
+
+BULK_DELETE_KINDS = ("skills", "languages")
+
+
+def delete_selected(db: Session, owner_id: uuid.UUID, kind: EntryKind, ids: list[uuid.UUID]) -> int:
+    """Remove several entries of one kind at once (skills and languages). Only the owner's rows are touched;
+    other ids are ignored. Saved resume versions keep their own copy."""
+    removed = 0
+    for obj in db.scalars(select(kind.model).where(kind.model.owner_id == owner_id, kind.model.id.in_(set(ids)))):
+        db.delete(obj)
+        removed += 1
+    record_audit(db, "profile.items_deleted", actor_id=owner_id, entity_type=kind.key, meta={"count": removed})
+    db.commit()
+    return removed
 
 
 def reorder(db: Session, owner_id: uuid.UUID, kind: EntryKind, ids: list[uuid.UUID]) -> list[dict]:

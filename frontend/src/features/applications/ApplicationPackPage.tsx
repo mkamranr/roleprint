@@ -3,8 +3,9 @@ import { ArrowLeft, FilePen, FileSearch, FileText, History, MessageSquareText, P
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Alert, Badge, Button, Card, Modal, PageLoader, SelectField, TextareaField, useToast } from "@/components/ui";
-import { AIGate, DataPreviewButton } from "@/features/ai/AIAssist";
+import { AIGate, AIUnavailableNote, DataPreviewButton } from "@/features/ai/AIAssist";
 import { NewCoverLetterModal } from "@/features/cover-letters/CoverLettersPage";
+import { PostingLink } from "@/features/job-match/JobMatchPage";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { shortDate } from "@/lib/format";
@@ -177,7 +178,10 @@ export function ApplicationPackPage() {
             {analyses.map((x) => (
               <div key={x.id} className="mt-3 rounded-lg border border-line p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Link to={`/app/job-match?id=${x.id}`} className="text-sm font-medium hover:text-brand-700">Analysis of {shortDate(x.created_at)}</Link>
+                  <span className="flex flex-wrap items-center gap-3">
+                    <Link to={`/app/job-match?id=${x.id}`} className="text-sm font-medium hover:text-brand-700">Analysis of {shortDate(x.created_at)}</Link>
+                    <PostingLink url={x.source_url} />
+                  </span>
                   <span className="flex items-center gap-3 text-sm">
                     <span><strong>{x.coverage}%</strong> <span className="text-muted">content coverage</span></span>
                     {me?.ai_available && (
@@ -193,6 +197,7 @@ export function ApplicationPackPage() {
                 )}
               </div>
             ))}
+            {analyses.length > 0 && <AIUnavailableNote className="mt-3" />}
             {a.job_description && (
               <div className="mt-4">
                 <button className="text-sm font-medium text-brand-700" aria-expanded={showJd} onClick={() => setShowJd(!showJd)}>

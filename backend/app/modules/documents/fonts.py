@@ -74,4 +74,6 @@ def resolve(family: str) -> tuple[str, str, str]:
     return _BUILTIN[family]
 
 
-DOCX_FONTS = {"sans": "Calibri", "serif": "Georgia"}
+# Word versions use the fonts the PDF is set in: the Docker image renders PDFs with Liberation Sans/Serif,
+# which are metric-compatible with Arial and Times New Roman, so both files lay out the same way.
+DOCX_FONTS = {"sans": "Arial", "serif": "Times New Roman"}

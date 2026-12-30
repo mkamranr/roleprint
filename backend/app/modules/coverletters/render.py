@@ -77,7 +77,7 @@ def render_pdf(c: dict, style: dict, country: str = "") -> bytes:
 
 
 def render_docx(c: dict, style: dict, country: str = "") -> bytes:
-    font = DOCX_FONTS.get(style.get("font", "sans"), "Calibri")
+    font = DOCX_FONTS.get(style.get("font", "sans"), "Arial")
     h = style.get("accent", "#1D4ED8").lstrip("#")
     accent = RGBColor(int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
     size = float(style.get("body_size", 10)) + 1.5

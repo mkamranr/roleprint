@@ -148,7 +148,11 @@ def test_job_match_isolation(client, other_client):
 def test_country_packs_are_complete(client):
     known = set(DEFAULT_TITLES)
     codes = [p["code"] for p in COUNTRY_PACKS]
-    assert codes == ["US", "GB", "CA", "AE", "DE", "NL", "AU", "IN", "SA"]
+    assert codes == ["US", "GB", "CA", "AE", "DE", "NL", "AU", "IN", "SA",
+                     "QA", "KW", "BH", "OM", "FR", "IE", "ES", "IT", "CH", "SE"]
+    for p in COUNTRY_PACKS:
+        # Quality checks look these two rules up by key.
+        assert {"photo", "personal_details"} <= {r["key"] for r in p["rules"]}
     for p in COUNTRY_PACKS:
         assert p["paper"] in {"A4", "Letter"} and p["spelling"] in {"en-US", "en-GB"}
         assert set(p["section_order"]) <= known

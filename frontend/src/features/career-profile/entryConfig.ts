@@ -97,8 +97,12 @@ export const KINDS: Record<EntryKind, KindDef> = {
         options: [{ value: "", label: "—" }, ...["beginner", "intermediate", "advanced", "expert"].map((v) => ({ value: v, label: v[0]!.toUpperCase() + v.slice(1) }))],
       },
       { key: "last_used", label: "Last used", type: "date", half: true, hint: dateHint },
+      {
+        key: "aliases", label: "Also known as (optional)", type: "text", maxLength: 255, placeholder: "e.g. GenAI, Gen AI",
+        hint: "Other names job ads use for this skill, separated by commas. Job Match then recognises them too.",
+      },
     ],
-    empty: { name: "", category: "", proficiency: "", last_used: "", evidence_experience_ids: [], evidence_project_ids: [] },
+    empty: { name: "", category: "", proficiency: "", last_used: "", aliases: "", evidence_experience_ids: [], evidence_project_ids: [] },
     primary: (e) => e.name,
     secondary: (e) => e.category,
   },

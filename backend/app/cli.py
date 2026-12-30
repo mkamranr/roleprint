@@ -154,7 +154,15 @@ def _backup_cmd(args) -> None:
         if args.cmd == "backup":
             stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
             # Default to the persistent data volume (writable in the container, never itself backed up).
-            out = Path(args.out) if args.out else get_settings().storage_root / "backups" / f"roleprint-{stamp}.tar.gz"
+            if args.out:
+                out = Path(args.out)
+            else:
+                folder = get_settings().storage_root / "backups"
+                out = folder / f"roleprint-{stamp}.tar.gz"
+                n = 2
+                while out.exists():  # two backups in the same second (e.g. a quick retry) must not overwrite
+                    out = folder / f"roleprint-{stamp}-{n}.tar.gz"
+                    n += 1
             out.parent.mkdir(parents=True, exist_ok=True)
             m = create_backup(out)
             print(f"Backup written to {out} (schema {m['schema_revision'] or 'n/a'}, "

@@ -86,3 +86,21 @@ def test_plain_text_preview(client):
     t = client.get(f"/api/v1/resumes/{r['id']}/plain-text").text
     assert t.startswith("Alex Johnson")
     assert t.index("PROFESSIONAL SUMMARY") < t.index("EXPERIENCE")
+
+
+def test_long_entries_break_between_bullets_and_short_ones_stay_whole():
+    from reportlab.platypus import Paragraph
+
+    from app.modules.documents.document_model import Document, Entry
+    from app.modules.documents.render_pdf import _entry_flowables, _Styles
+
+    s = _Styles(Document(name="A", headline="", contact=[], sections=[], template={}, style={}))
+    texts = lambda block: [f.text for f in block if isinstance(f, Paragraph)]  # noqa: E731
+
+    short = _entry_flowables(Entry(heading="Role", bullets=["a", "b", "c"], tags="Tools: X"), s, 400)
+    assert len(short) == 1 and texts(short[0])[-4:] == ["a", "b", "c", "Tools: X"]
+
+    long = _entry_flowables(Entry(heading="Role", bullets=list("abcde"), tags="Tools: X", url="x.dev"), s, 400)
+    assert len(long) == 5  # heading + first bullet, then one block per further bullet
+    assert texts(long[0]) == ["Role", "a"]
+    assert texts(long[-1]) == ["e", "Tools: X", "x.dev"]  # never a tools line alone at the top of a page

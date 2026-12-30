@@ -6,6 +6,7 @@ change produced by a model is only a suggestion until the user approves it throu
 from __future__ import annotations
 
 import copy
+import json
 import re
 import uuid
 from datetime import datetime, timezone
@@ -19,7 +20,8 @@ from app.core.exceptions import AppError, Conflict, Forbidden, NotFound, RateLim
 from app.core.security import rate_limiter
 from app.modules.ai import guard, prompts
 from app.modules.ai.models import AIPolicy, AIProvider, AIUsage
-from app.modules.ai.providers import KINDS, PRESETS, ProviderConfig, ProviderError, complete, validate_base_url
+from app.modules.ai.providers import (KINDS, PRESETS, ProviderConfig, ProviderError, complete, normalize_reasoning,
+                                      validate_base_url)
 from app.modules.audit.models import record_audit
 from app.modules.countries.catalog import get_pack
 from app.modules.coverletters import service as letters
@@ -28,7 +30,7 @@ from app.modules.jobmatch import service as jobs
 from app.modules.profiles.service import full_profile
 from app.modules.resumes import service as resumes
 
-ACTIONS = ("summary", "bullets", "tailor", "country", "cover_letter", "interview")
+ACTIONS = ("summary", "bullets", "tailor", "country", "cover_letter", "interview", "gap_bullet")
 ENV_REF = "env"
 
 
@@ -73,21 +75,23 @@ def _env_provider() -> ProviderConfig | None:
         return None
     return ProviderConfig(ref=ENV_REF, label="Installation default", kind=s.ai_provider,
                           base_url=s.ai_base_url.rstrip("/"), model=s.ai_model, api_key=s.ai_api_key,
-                          timeout_seconds=s.ai_timeout_seconds, max_output_tokens=s.ai_max_output_tokens)
+                          timeout_seconds=s.ai_timeout_seconds, max_output_tokens=s.ai_max_output_tokens,
+                          reasoning=normalize_reasoning(s.ai_reasoning))
 
 
 def provider_out(p: AIProvider) -> dict:
     return {"id": str(p.id), "scope": p.scope, "label": p.label, "kind": p.kind, "base_url": p.base_url,
             "model": p.model, "has_key": bool(p.api_key_enc), "key_hint": p.api_key_hint,
             "timeout_seconds": p.timeout_seconds, "max_output_tokens": p.max_output_tokens,
-            "temperature": p.temperature, "json_mode": p.json_mode, "enabled": p.enabled,
-            "updated_at": p.updated_at}
+            "temperature": p.temperature, "json_mode": p.json_mode, "reasoning": normalize_reasoning(p.reasoning),
+            "enabled": p.enabled, "updated_at": p.updated_at}
 
 
 def _config(p: AIProvider) -> ProviderConfig:
     return ProviderConfig(ref=str(p.id), label=p.label, kind=p.kind, base_url=p.base_url, model=p.model,
                           api_key=decrypt_secret(p.api_key_enc), timeout_seconds=p.timeout_seconds,
-                          max_output_tokens=p.max_output_tokens, temperature=p.temperature, json_mode=p.json_mode)
+                          max_output_tokens=p.max_output_tokens, temperature=p.temperature, json_mode=p.json_mode,
+                          reasoning=normalize_reasoning(p.reasoning))
 
 
 def list_providers(db: Session, *, scope: str, owner_id: uuid.UUID | None = None) -> list[AIProvider]:
@@ -151,22 +155,51 @@ def delete_provider(db: Session, actor: User, provider_id: uuid.UUID, *, scope: 
 
 
 def test_provider(db: Session, actor: User, provider_id: uuid.UUID, *, scope: str) -> dict:
+    """Send one tiny request with the saved settings (nothing from the user's profile) and report the details:
+    model, response time, a reply excerpt, reasoning, token usage and any adjustments that were needed."""
     p = _get_provider(db, provider_id, scope=scope, owner_id=actor.id if scope == "user" else None)
     if not rate_limiter.hit(f"ai-test:{actor.id}", 6):
         raise RateLimited("Too many connection tests. Please wait a minute.")
     cfg = _config(p)
-    cfg.max_output_tokens = min(cfg.max_output_tokens, 50)
+    cfg.max_output_tokens = min(cfg.max_output_tokens, 200)
+    notes = []
+    if not p.enabled:
+        notes.append("Note: this provider is not enabled, so it is not offered to users yet." if scope == "global"
+                     else "Note: this provider is disabled, so it is not used yet.")
     try:
         validate_base_url(cfg.base_url, allow_private=_private_allowed(scope))
-        out = complete(cfg, "Reply with JSON only.", prompts.user_message("ping", {}))
+        out = complete(cfg, "You are a connection test. Reply with JSON only.", prompts.user_message("ping", {}),
+                       schema=prompts.json_schema("ping"))
     except ProviderError as e:
-        return {"ok": False, "code": e.code, "message": e.message}
+        return {"ok": False, "code": e.code, "message": e.message,
+                "details": [f"Model: {cfg.model}", f"Error code: {e.code}", *notes]}
+    secs = out.duration_ms / 1000
+    data = prompts.extract_json(out.text)
+    excerpt = (json.dumps(data, ensure_ascii=False) if data is not None else out.text.strip())[:60]
+    details = [
+        f"Model: {out.model or cfg.model}",
+        f"Response time: {secs:.1f} s",
+        f"Reply: {excerpt or '(empty)'}",
+        "Reasoning / thinking: " + (("used by this model" + (f" ({out.reasoning_tokens} tokens)"
+                                                              if out.reasoning_tokens else ""))
+                                    if out.reasoned else "not detected"),
+    ]
+    if out.input_tokens or out.output_tokens:
+        details.append(f"Tokens: {out.input_tokens} in, {out.output_tokens} out")
+    details += [f"Adjusted: {n}" for n in out.notes]
+    if secs > 10 or out.reasoned:
+        details.append(f"Tip: real requests are about 10–20× larger than this test. With a slow or reasoning model, "
+                       f"keep the timeout well above this time (now {cfg.timeout_seconds} s), or lower the "
+                       "Reasoning level.")
+    details += notes
     try:
         prompts.parse("ping", out.text)
-        note = "Connected. The model returned valid JSON."
+        message = "Connection works: the model answered in the expected format."
     except prompts.InvalidOutput:
-        note = "Connected, but the model didn't return clean JSON. Larger or instruction-tuned models work better."
-    return {"ok": True, "message": note, "duration_ms": out.duration_ms}
+        message = "Connected, but the model didn't return clean JSON. Larger or instruction-tuned models work better."
+    return {"ok": True, "message": message, "duration_ms": out.duration_ms, "details": details,
+            "model": out.model or cfg.model, "reasoned": out.reasoned, "reasoning_tokens": out.reasoning_tokens,
+            "input_tokens": out.input_tokens, "output_tokens": out.output_tokens, "adjustments": out.notes}
 
 
 # ---------------------------------------------------------------- per-user resolution
@@ -217,14 +250,42 @@ def _used_today(db: Session, owner_id: uuid.UUID | None = None) -> int:
     return db.scalar(q) or 0
 
 
+def _unavailable(db: Session, user: User, cfg: ProviderConfig | None) -> tuple[str, str]:
+    """(code, reason) saying exactly what is missing before AI can be used, or ("", "") when nothing is.
+    Consent is not included: the consent card explains it where AI is used."""
+    s = get_settings()
+    policy = get_policy(db)
+    if not s.ai_enabled:
+        return ("ai_disabled", "AI assistance is turned off on this installation (AI_ENABLED=false in the server "
+                               "settings). Everything else works without it.")
+    if not policy.enabled:
+        return ("ai_disabled", "AI assistance is switched off by an administrator (Admin → AI). Everything else "
+                               "works without it.")
+    if not _settings(db, user).ai_enabled:
+        return ("ai_not_enabled", "AI assistance is off for your account. Turn it on in Settings → AI assistance.")
+    if cfg is None:
+        own = " You can also add your own provider in Settings → AI assistance." if policy.allow_user_providers else ""
+        if any(not p.enabled for p in list_providers(db, scope="global")):
+            return ("no_provider", "The site's AI provider is saved but not enabled yet (an administrator can "
+                                   "enable it in Admin → AI)." + own)
+        if policy.allow_user_providers and list_providers(db, scope="user", owner_id=user.id):
+            return ("no_provider", "Your own AI provider is saved but disabled. Enable it in Settings → AI "
+                                   "assistance.")
+        return ("no_provider", "No AI provider is configured yet." + own)
+    return ("", "")
+
+
 def status(db: Session, user: User) -> dict:
     s = get_settings()
     policy = get_policy(db)
     st = _settings(db, user)
     cfg = _resolve(db, user) if s.ai_enabled and policy.enabled else None
+    reason_code, reason = _unavailable(db, user, cfg)
     db.commit()
     return {
         "available": s.ai_enabled and policy.enabled,
+        "reason_code": reason_code,
+        "reason": reason,
         "enabled": st.ai_enabled,
         "redact_contact": st.redact_contact_for_ai,
         "allow_user_providers": policy.allow_user_providers,
@@ -412,19 +473,64 @@ def _build(db: Session, user: User, action: str, params: dict) -> tuple[dict, di
                  "evidence": [e.get("snippet") or e.get("label", "") for e in q.get("evidence", [])[:2]]}
                 for q in a.result.get("requirements", [])][:15]
         return {"job_title": a.title, "company": a.company, "requirements": reqs}, {"analysis": a}
+    if action == "gap_bullet":
+        return _build_gap_bullet(db, oid, params)
     raise NotFound("Unknown AI action.")
+
+
+def _build_gap_bullet(db: Session, oid: uuid.UUID, params: dict) -> tuple[dict, dict]:
+    """"What did you do?" for a job-match question, drafted for the chosen role or project. The requirement and
+    the job's wording come from the stored analysis (by question key), never from the client."""
+    from app.modules.jobmatch import answers as gap
+
+    if not params.get("job_analysis_id"):
+        raise AppError("Choose a job analysis.", code="missing_job_analysis")
+    a = jobs.get_owned(db, oid, uuid.UUID(str(params["job_analysis_id"])))
+    state = a.answers or {}
+    real = full_profile(db, oid)
+    q = next((x for x in gap.questions(a.result, real, state) if x["key"] == params.get("question_key")), None)
+    if q is None or q["kind"] == "language":
+        raise AppError("This question can no longer be answered here. Reload the page and try again.",
+                       code="unknown_question", status_code=422)
+    # Experience confirmed for this tailored resume only counts as facts for this request.
+    profile = gap.overlay(real, list((state.get("resume_answers") or {}).values()))
+    kind, _, eid = str(params.get("where") or "").partition(":")
+    pool = profile["experiences"] if kind == "exp" else profile["projects"] if kind == "proj" else []
+    target = next((x for x in pool if x["id"] == eid), None)
+    if target is None:
+        raise AppError("Choose a role or project first, so the AI knows where the bullet goes.",
+                       code="choose_place", status_code=422)
+    if kind == "exp":
+        siblings = [b["text"] for b in target["bullets"]]
+        tgt = {"kind": "role", "title": target["title"], "organisation": target["employer"],
+               "dates": f"{target['start_date'] or '?'} – {'present' if target['is_current'] else target['end_date'] or '?'}",
+               "current": bool(target["is_current"]), "description": target["description"][:400],
+               "existing_bullets": siblings[:12], "tools": target["technologies"]}
+        label = f"{target['title']} · {target['employer']}"
+    else:
+        siblings = gap._lines(target["description"])
+        tgt = {"kind": "project", "title": target["name"], "role": target["role"], "current": False,
+               "existing_bullets": siblings[:12], "tools": target["technologies"]}
+        label = target["name"]
+    draft = gap.clean(str(params.get("draft") or ""))[:gap.MAX_DETAIL]
+    others = [{"title": e["title"], "organisation": e["employer"], "bullets": [b["text"] for b in e["bullets"]][:4]}
+              for e in profile["experiences"] if e["id"] != eid][:5]
+    data = {"job_title": a.title, "requirement": q["requirement"], "job_says": q["context"], "target": tgt,
+            "draft": draft, "other_experience": others, "skills": [s["name"] for s in profile["skills"]][:30]}
+    source = "\n".join([guard.profile_corpus(profile), draft, q["requirement"]])
+    return data, {"requirement": q["requirement"], "siblings": siblings, "source": source, "label": label}
 
 
 # ---------------------------------------------------------------- run
 def _gate(db: Session, user: User) -> ProviderConfig:
-    if not ai_active(db):
-        raise Forbidden("AI features are turned off on this installation.", code="ai_disabled")
+    cfg = _resolve(db, user) if ai_active(db) else None
+    code, reason = _unavailable(db, user, cfg)
+    if code == "no_provider":
+        raise AppError(reason, code=code)
+    if code:
+        raise Forbidden(reason, code=code)
+    assert cfg is not None
     st = _settings(db, user)
-    if not st.ai_enabled:
-        raise Forbidden("Turn on AI assistance in Settings first.", code="ai_not_enabled")
-    cfg = _resolve(db, user)
-    if cfg is None:
-        raise AppError("No AI provider is configured yet.", code="no_provider")
     if not (st.ai_consent_ref == cfg.ref and st.ai_consent_at):
         raise Forbidden("Review what will be shared and give consent for this provider first.",
                         code="ai_consent_required", details={"provider": cfg.label})
@@ -472,7 +578,8 @@ def run(db: Session, user: User, action: str, params: dict) -> dict:
         # Re-check at call time: DNS may now point somewhere else than when the provider was saved.
         scope = "global" if cfg.ref == ENV_REF else _scope_of(db, cfg.ref)
         validate_base_url(cfg.base_url, allow_private=_private_allowed(scope))
-        out = complete(cfg, prompts.SYSTEM, prompts.user_message(action, redact(data)))
+        out = complete(cfg, prompts.SYSTEM, prompts.user_message(action, redact(data)),
+                       schema=prompts.json_schema(action))
     except ProviderError as e:
         _record(db, user, cfg, action, e.code)
         raise AppError(e.message, code=e.code, status_code=502) from None
@@ -550,6 +657,22 @@ def _postprocess(action: str, out: dict, data: dict, ctx: dict, profile: dict) -
                 sugg.append({"index": p["index"], "original": paras[p["index"]], "text": p["text"],
                              "rationale": p["rationale"], "flags": flags})
         return {"suggestions": sugg, "ask_user": out["ask_user"]}
+    if action == "gap_bullet":
+        # The draft goes into the user's answer, so anything the profile can't back up is dropped, not flagged.
+        from app.modules.jobmatch.answers import MAX_DETAIL, styled
+
+        kept, removed, reasons = [], 0, []
+        for s in out["suggestions"][:3]:
+            text = re.sub(r"\s+", " ", s["text"]).strip()
+            flags = guard.check(text, ctx["source"]) if text and len(text) <= MAX_DETAIL else \
+                [f"Longer than {MAX_DETAIL} characters"]
+            if flags:
+                removed += 1
+                reasons += [f for f in flags if f not in reasons]
+                continue
+            kept.append({"text": styled(text, ctx["siblings"]), "rationale": s["rationale"]})
+        return {"requirement": ctx["requirement"], "target": ctx["label"], "suggestions": kept, "removed": removed,
+                "removed_reasons": reasons, "ask_user": out["ask_user"]}
     return out  # country, interview: advisory only
 
 

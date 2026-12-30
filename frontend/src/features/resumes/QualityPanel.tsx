@@ -15,14 +15,16 @@ const STATUS: Record<QualityStatus, { label: string; icon: ReactNode; tone: stri
 const RANK: Record<QualityStatus, number> = { fail: 0, warn: 1, info: 2, pass: 3 };
 
 export function QualityPanel({
-  resumeId, flush, onSelectSection,
+  resumeId, jobAnalysisId, flush, onSelectSection,
 }: {
   resumeId: string;
+  /** The job this resume was tailored for, compared with by default. */
+  jobAnalysisId?: string | null;
   /** Saves pending edits so checks run on what the user sees. */
   flush: () => Promise<unknown>;
   onSelectSection: (sectionId: string) => void;
 }) {
-  const [jobId, setJobId] = useState("");
+  const [jobId, setJobId] = useState(jobAnalysisId ?? "");
   const [plainOpen, setPlainOpen] = useState(false);
   const jobs = useQuery({ queryKey: ["job-match", "list"], queryFn: () => api.get<JobAnalysisSummary[]>("/job-match") });
   const q = useQuery({

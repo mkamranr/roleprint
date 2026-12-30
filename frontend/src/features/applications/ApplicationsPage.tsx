@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Briefcase, FileSearch, Pencil, Plus, Trash2 } from "lucide-react";
+import { clsx } from "clsx";
+import { Briefcase, Columns3, FileSearch, List, Pencil, Plus, Trash2 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useState, type FormEvent } from "react";
 import { Alert, Badge, Button, Card, EmptyState, InputField, Modal, PageHeader, PageLoader, SelectField, TextareaField, useToast } from "@/components/ui";
@@ -7,6 +8,14 @@ import { ApiError, api, errorMessage } from "@/lib/api";
 import { shortDate } from "@/lib/format";
 import { APPLICATION_STATUS, COUNTRIES, countryFlag } from "@/lib/reference";
 import type { Application, JobAnalysis, ResumeSummary } from "@/lib/types";
+import { ApplicationBoard } from "./ApplicationBoard";
+
+type View = "board" | "list";
+const VIEW_KEY = "rp.applications.view";
+
+function savedView(): View {
+  try { return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "board"; } catch { return "board"; }
+}
 
 type Draft = Omit<Application, "id" | "created_at" | "updated_at">;
 
@@ -70,6 +79,11 @@ export function ApplicationsPage() {
   const { data, isLoading } = useQuery({ queryKey: ["applications"], queryFn: () => api.get<Application[]>("/applications") });
   const [editing, setEditing] = useState<Application | "new" | null>(null);
   const [filter, setFilter] = useState("all");
+  const [view, setViewState] = useState<View>(savedView);
+  const setView = (v: View) => {
+    setViewState(v);
+    try { localStorage.setItem(VIEW_KEY, v); } catch { /* private mode: the choice just isn't remembered */ }
+  };
 
   const navigate = useNavigate();
   const toast = useToast();
@@ -104,11 +118,22 @@ export function ApplicationsPage() {
           action={<Button icon={<Plus className="h-4 w-4" />} onClick={() => setEditing("new")}>Track your first application</Button>} />
       ) : (
         <>
-          <div className="mb-4 max-w-xs">
-            <SelectField label="Filter by status" value={filter} onChange={(e) => setFilter(e.target.value)}
-              options={[{ value: "all", label: "All statuses" }, ...Object.entries(APPLICATION_STATUS).map(([value, s]) => ({ value, label: s.label }))]} />
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <div role="group" aria-label="View" className="inline-flex rounded-lg border border-line bg-white p-0.5 text-sm">
+              {([["board", "Board", Columns3], ["list", "List", List]] as const).map(([v, label, Icon]) => (
+                <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}
+                  className={clsx("inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium",
+                    view === v ? "bg-brand-600 text-white" : "text-slate-600 hover:bg-slate-100")}>
+                  <Icon className="h-4 w-4" aria-hidden /> {label}
+                </button>
+              ))}
+            </div>
+            {view === "list" && (
+              <SelectField className="w-full max-w-xs" label="Filter by status" value={filter} onChange={(e) => setFilter(e.target.value)}
+                options={[{ value: "all", label: "All statuses" }, ...Object.entries(APPLICATION_STATUS).map(([value, s]) => ({ value, label: s.label }))]} />
+            )}
           </div>
-          <Card className="relative overflow-x-auto">
+          {view === "board" ? <ApplicationBoard apps={data} /> : <Card className="relative overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
                 <tr>
@@ -149,7 +174,7 @@ export function ApplicationsPage() {
                 {!apps.length && <tr><td colSpan={5} className="px-4 py-6 text-center text-muted">No applications with this status.</td></tr>}
               </tbody>
             </table>
-          </Card>
+          </Card>}
         </>
       )}
       {editing && <ApplicationModal app={editing} onClose={() => setEditing(null)} />}

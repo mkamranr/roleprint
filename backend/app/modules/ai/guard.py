@@ -80,6 +80,7 @@ def profile_corpus(profile: dict) -> str:
     for c in profile["certifications"]:
         parts += [c["name"], c.get("issuer", "")]
     parts += [s["name"] for s in profile["skills"]]
+    parts += [lg["name"] for lg in profile.get("languages", [])]  # spoken languages are vocabulary terms too
     return "\n".join(x for x in parts if x)
 
 

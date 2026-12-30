@@ -22,12 +22,13 @@ def _rgb(hex_color: str) -> RGBColor:
     return RGBColor(int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
 
 
-def _bottom_border(paragraph, color: str = "D1D5DB") -> None:
+def _bottom_border(paragraph, color: str = "D1D5DB", size: int = 6) -> None:
+    """Rule under a paragraph; size in eighths of a point."""
     p_pr = paragraph._p.get_or_add_pPr()
     borders = OxmlElement("w:pBdr")
     bottom = OxmlElement("w:bottom")
     bottom.set(qn("w:val"), "single")
-    bottom.set(qn("w:sz"), "6")
+    bottom.set(qn("w:sz"), str(size))
     bottom.set(qn("w:space"), "1")
     bottom.set(qn("w:color"), color)
     borders.append(bottom)
@@ -40,7 +41,7 @@ def _keep_with_next(paragraph) -> None:
 
 def render_docx(doc: Document, *, country: str = "") -> bytes:
     st = doc.style
-    font = DOCX_FONTS.get(st.get("font", "sans"), "Calibri")
+    font = DOCX_FONTS.get(st.get("font", "sans"), "Arial")
     size = float(st.get("body_size", 10)) + 0.5  # Word renders slightly smaller than PDF at same pt
     d = _DENSITY.get(st.get("density", "normal"), 1.0)
     accent = _rgb(st.get("accent", "#1D4ED8"))
@@ -105,6 +106,9 @@ def render_docx(doc: Document, *, country: str = "") -> bytes:
         r.font.color.rgb = muted
         r.font.size = Pt(size - 0.5)
         p.paragraph_format.space_after = Pt(6 * d)
+    if doc.layout != "sidebar" and "rule" not in heading_kind:
+        # As in the PDF: headings without their own rule get an accent rule under the header instead.
+        _bottom_border(p, st.get("accent", "#1D4ED8").lstrip("#").upper(), size=10)
 
     # Creative (sidebar) templates are linearized in DOCX: sidebar sections follow the main content.
     sections: list[Section] = list(doc.sections)
@@ -141,14 +145,23 @@ def render_docx(doc: Document, *, country: str = "") -> bytes:
                 txt = out.add_paragraph(e.text)
                 if e.bullets:
                     _keep_with_next(txt)
-            for b in e.bullets:
+            # Same page-break rules as the PDF: a bullet is never split, short entries (up to three bullets)
+            # stay whole, and tools and link lines stay with the last bullet. Long entries may break between
+            # bullets.
+            for i, b in enumerate(e.bullets):
                 bp = out.add_paragraph(b, style="List Bullet")
                 bp.paragraph_format.space_after = Pt(1.5 * d)
+                bp.paragraph_format.keep_together = True
+                last = i == len(e.bullets) - 1
+                if (not last and len(e.bullets) <= 3) or (last and (e.tags or e.url)):
+                    _keep_with_next(bp)
             if e.tags:
                 tg = out.add_paragraph()
                 tr = tg.add_run(e.tags)
                 tr.font.color.rgb = muted
                 tr.font.size = Pt(size - 0.5)
+                if e.url:
+                    _keep_with_next(tg)
             if e.url:
                 up = out.add_paragraph()
                 ur = up.add_run(e.url)

@@ -21,8 +21,12 @@ class JobAnalysis(UUIDPk, Timestamps, Base):
     company: Mapped[str] = mapped_column(String(200), default="", nullable=False)
     country_code: Mapped[str] = mapped_column(String(2), default="", nullable=False)
     jd_text: Mapped[str] = mapped_column(Text, nullable=False)
+    source_url: Mapped[str] = mapped_column(String(500), default="", nullable=False)
     analysis: Mapped[dict] = mapped_column(JSONType, default=dict, nullable=False)
     result: Mapped[dict] = mapped_column(JSONType, default=dict, nullable=False)
+    # "Do you have this experience?" state: answers per requirement, answers kept for one tailored resume
+    # only (never written to Career DNA) and the achievement lines added from answers.
+    answers: Mapped[dict] = mapped_column(JSONType, default=dict, nullable=False)
     application_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("applications.id", ondelete="SET NULL"), nullable=True
     )

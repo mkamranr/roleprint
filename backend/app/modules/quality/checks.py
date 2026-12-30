@@ -357,9 +357,18 @@ def check_keywords(content: dict, analysis: dict, result: dict) -> list[dict]:
         else:
             missing.append(term)
     out = []
+    if analysis.get("requirements"):
+        # Coverage of this version itself (visible content only), on the same scale as the Job Match indicator.
+        from app.modules.jobmatch.match import content_coverage
+
+        cov = content_coverage(analysis, content)
+        out.append(_check("job_coverage", "keywords", "pass" if cov >= 70 else "info" if cov >= 45 else "warn",
+                          f"Job description coverage: this version shows {cov}% of the identified requirements",
+                          (result.get("coverage") or {}).get("method", "")
+                          + f" Your Career DNA as a whole covers {(result.get('coverage') or {}).get('score', 0)}%."))
     total = len(analysis.get("keywords", []))
     if not total:
-        return [_check("kw_none", "keywords", "info", "No recognisable skill keywords in this job description")]
+        return [*out, _check("kw_none", "keywords", "info", "No recognisable skill keywords in this job description")]
     out.append(_check("kw_present", "keywords", "pass" if present else "info",
                       f"{len(present)} of {total} job keywords appear in this resume with evidence", ", ".join(present)))
     if available:

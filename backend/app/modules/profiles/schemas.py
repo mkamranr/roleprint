@@ -33,6 +33,16 @@ def _tags(v: list[str]) -> list[str]:
     return seen[:50]
 
 
+def _aliases(v: str) -> str:
+    """'GenAI,  Gen AI ,genai' -> 'GenAI, Gen AI' (comma separated, de-duplicated, no markup)."""
+    out: list[str] = []
+    for a in re.split(r"[,;\n]", v.replace("<", " ").replace(">", " ")):
+        a = re.sub(r"\s+", " ", a).strip()[:60]
+        if len(a) >= 2 and a.lower() not in {x.lower() for x in out}:
+            out.append(a)
+    return ", ".join(out)[:255]
+
+
 DateStr = Annotated[str, Field(max_length=7), AfterValidator(_date)]
 UrlStr = Annotated[str, Field(max_length=500), AfterValidator(_url)]
 Tags = Annotated[list[str], Field(default_factory=list), AfterValidator(_tags)]
@@ -121,6 +131,7 @@ class SkillIn(_In):
     category: str = Field(default="", max_length=80)
     proficiency: str = Field(default="", pattern=r"^(|beginner|intermediate|advanced|expert)$")
     last_used: DateStr = ""
+    aliases: Annotated[str, Field(default="", max_length=255), AfterValidator(_aliases)] = ""
     evidence_experience_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
     evidence_project_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
 
@@ -162,6 +173,10 @@ class VolunteeringIn(_DateRange):
 
 class ReorderIn(_In):
     ids: list[uuid.UUID] = Field(max_length=200)
+
+
+class DeleteSelectedIn(_In):
+    ids: list[uuid.UUID] = Field(min_length=1, max_length=500)
 
 
 class ProfileImportIn(BaseModel):

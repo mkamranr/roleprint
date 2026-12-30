@@ -8,7 +8,7 @@ from app.core.database import get_db
 from app.modules.identity.deps import current_user
 from app.modules.identity.models import User
 from app.modules.profiles import service
-from app.modules.profiles.schemas import ProfileImportIn, ProfilePatch, ReorderIn
+from app.modules.profiles.schemas import DeleteSelectedIn, ProfileImportIn, ProfilePatch, ReorderIn
 
 router = APIRouter(prefix="/profile", tags=["career-profile"])
 
@@ -56,6 +56,12 @@ def _register(kind: service.EntryKind) -> None:
         name=f"create_{kind.key}",
     )
     router.add_api_route(f"/{kind.key}/reorder", reorder, methods=["POST"], name=f"reorder_{kind.key}")
+    if kind.key in service.BULK_DELETE_KINDS:
+        def delete_selected(body: DeleteSelectedIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+            return {"removed": service.delete_selected(db, user.id, kind, body.ids)}
+
+        router.add_api_route(f"/{kind.key}/delete-selected", delete_selected, methods=["POST"],
+                             name=f"delete_selected_{kind.key}")
     router.add_api_route(f"/{kind.key}/{{entry_id}}", update, methods=["PATCH"], name=f"update_{kind.key}")
     router.add_api_route(
         f"/{kind.key}/{{entry_id}}", delete, methods=["DELETE"], status_code=status.HTTP_204_NO_CONTENT,

@@ -28,21 +28,28 @@ class FakeLLM:
         self.requests: list[httpx.Request] = []
         self.replies: list = []
 
-    def reply(self, obj=None, *, raw: str | None = None, status: int = 200, exc: Exception | None = None):
-        self.replies.append((obj, raw, status, exc))
+    def reply(self, obj=None, *, raw: str | None = None, status: int = 200, exc: Exception | None = None,
+              body: dict | None = None, error: str = "nope"):
+        """``body`` replaces the whole provider response; ``error`` is the message of a 4xx/5xx reply."""
+        self.replies.append((obj, raw, status, exc, body, error))
         return self
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
-        obj, raw, status, exc = self.replies.pop(0) if self.replies else ({"ok": True}, None, 200, None)
+        obj, raw, status, exc, body, error = (self.replies.pop(0) if self.replies
+                                              else ({"ok": True}, None, 200, None, None, ""))
         if exc:
             raise exc
-        text = raw if raw is not None else json.dumps(obj)
-        if request.url.path.endswith("/v1/messages"):
-            body = {"content": [{"type": "text", "text": text}], "usage": {"input_tokens": 11, "output_tokens": 7}}
-        else:
-            body = {"choices": [{"message": {"content": text}}], "usage": {"prompt_tokens": 11, "completion_tokens": 7}}
-        return httpx.Response(status, json=body if status < 400 else {"error": {"message": "nope"}})
+        if status >= 400:
+            return httpx.Response(status, json={"error": {"message": error}})
+        if body is None:
+            text = raw if raw is not None else json.dumps(obj)
+            if request.url.path.endswith("/v1/messages"):
+                body = {"content": [{"type": "text", "text": text}], "usage": {"input_tokens": 11, "output_tokens": 7}}
+            else:
+                body = {"choices": [{"message": {"content": text}}],
+                        "usage": {"prompt_tokens": 11, "completion_tokens": 7}}
+        return httpx.Response(status, json=body)
 
     def sent(self, i: int = -1) -> dict:
         return json.loads(self.requests[i].content)
@@ -258,13 +265,18 @@ def test_invalid_output_and_provider_failures_change_nothing(client, llm):
 
 
 def test_json_mode_falls_back_for_servers_without_it(client, llm):
+    """json_schema -> json_object -> JSON requested in the prompt only."""
     r = _resume(client)
     _ready(client)
-    llm.reply(status=400).reply({"summary": "Senior AI Engineer building scalable ML systems.", "rationale": "",
-                                 "ask_user": []})
+    llm.reply(status=400).reply(status=400).reply({"summary": "Senior AI Engineer building scalable ML systems.",
+                                                   "rationale": "", "ask_user": []})
     res = client.post("/api/v1/ai/actions/summary", json={"resume_id": r["id"]})
     assert res.status_code == 200, res.text
-    assert "response_format" in llm.sent(-2) and "response_format" not in llm.sent(-1)
+    first, second, last = llm.sent(-3), llm.sent(-2), llm.sent(-1)
+    assert first["response_format"]["type"] == "json_schema"
+    assert "summary" in first["response_format"]["json_schema"]["schema"]["properties"]
+    assert second["response_format"] == {"type": "json_object"}
+    assert "response_format" not in last and "JSON Schema" in last["messages"][0]["content"]
 
 
 def test_prompt_injection_in_job_description_is_data_and_gap_claims_are_flagged(client, llm):
@@ -363,3 +375,196 @@ def test_cover_letter_paragraph_without_placeholder_is_not_flagged(client, llm):
                                "rationale": ""}], "ask_user": []})
     res = client.post("/api/v1/ai/actions/cover_letter", json={"cover_letter_id": cl["id"]}).json()["result"]
     assert res["suggestions"][0]["flags"] == []
+
+
+# ---------------------------------------------------------------- reasoning models and robust replies
+def _cfg(**kw) -> providers.ProviderConfig:
+    base = {"ref": "t", "label": "T", "kind": "openai_compatible", "base_url": "https://api.example-llm.com/v1",
+            "model": "test-model", "api_key": KEY, "max_output_tokens": 1500}
+    return providers.ProviderConfig(**(base | kw))
+
+
+def test_extract_json_tolerates_thinking_fences_and_prose():
+    from app.modules.ai.prompts import extract_json
+    assert extract_json('<think>Maybe {"draft": 1}?</think>\n{"a": 1}') == {"a": 1}
+    assert extract_json('<thinking>x</thinking><reasoning>y</reasoning>{"a": 1}') == {"a": 1}
+    assert extract_json('the server cut the opening tag {"draft": 1}</think>\n{"a": 1}') == {"a": 1}
+    assert extract_json('```json\n{"a": {"b": [1, 2]}}\n```') == {"a": {"b": [1, 2]}}
+    assert extract_json('Sure! Here it is:\n{"a": {"b": 2}}\nHope that helps.') == {"a": {"b": 2}}
+    assert extract_json('<think>still thinking about {"draft": 1}') is None  # cut off while thinking
+    assert extract_json("[1, 2]") is None and extract_json("no JSON here") is None and extract_json(None) is None
+
+
+def test_output_limit_leaves_room_for_thinking(llm):
+    for level, room in {"auto": 6000, "off": 2000, "low": 4000, "medium": 10000, "high": 20000}.items():
+        providers.complete(_cfg(reasoning=level), "s", "u")
+        assert llm.sent()["max_tokens"] == 1500 + room
+    assert providers.normalize_reasoning("bogus") == "auto"
+
+
+def test_openai_retries_without_rejected_parameters_and_notes_each_change(llm):
+    llm.reply(status=400, error="Unsupported parameter: 'temperature' is not supported with this model.")
+    llm.reply(status=400, error="Unsupported parameter: 'max_tokens' is not supported with this model. "
+                                "Use 'max_completion_tokens' instead.")
+    llm.reply(status=400, error="Unrecognized request argument supplied: reasoning_effort")
+    llm.reply({"ok": True})
+    out = providers.complete(_cfg(reasoning="medium"), "s", "u")
+    first, last = llm.sent(0), llm.sent(-1)
+    assert first["temperature"] == 0.2 and first["max_tokens"] == 11500 and first["reasoning_effort"] == "medium"
+    assert "temperature" not in last and "max_tokens" not in last and last["max_completion_tokens"] == 11500
+    assert "reasoning_effort" not in last
+    assert len(out.notes) == 3 and "temperature" in out.notes[0] and "max_completion_tokens" in out.notes[1]
+    assert "reasoning level" in out.notes[2]
+
+
+def test_openai_reduces_too_large_output_limit(llm):
+    llm.reply(status=400, error="max_tokens is too large: 7500. This model supports at most 4096 completion tokens")
+    llm.reply({"ok": True})
+    out = providers.complete(_cfg(), "s", "u")
+    assert llm.sent(0)["max_tokens"] == 7500 and llm.sent(-1)["max_tokens"] == 1500
+    assert "smaller output limit" in out.notes[0]
+
+
+def test_openai_reasoning_models_get_their_own_parameters(llm):
+    providers.complete(_cfg(model="o4-mini"), "s", "u")
+    body = llm.sent()
+    assert body["max_completion_tokens"] == 7500 and "max_tokens" not in body and "temperature" not in body
+    assert body["reasoning_effort"] == "low"  # "auto" asks for little thinking
+    providers.complete(_cfg(model="gpt-5-mini", reasoning="high"), "s", "u")
+    assert llm.sent()["reasoning_effort"] == "high" and "temperature" not in llm.sent()
+    providers.complete(_cfg(model="llama3.1:8b"), "s", "u")  # plain model on a plain endpoint: nothing extra
+    assert "reasoning_effort" not in llm.sent() and llm.sent()["temperature"] == 0.2
+    providers.complete(_cfg(model="qwen3:8b", reasoning="off"), "s", "u")
+    assert "reasoning_effort" not in llm.sent()
+
+
+def test_openrouter_gets_its_reasoning_object(llm):
+    url = "https://openrouter.ai/api/v1"
+    providers.complete(_cfg(base_url=url, model="deepseek/deepseek-r1", reasoning="off"), "s", "u")
+    assert llm.sent()["reasoning"] == {"enabled": False} and "reasoning_effort" not in llm.sent()
+    assert llm.requests[-1].headers["x-title"] == "Roleprint"
+    providers.complete(_cfg(base_url=url, model="deepseek/deepseek-r1"), "s", "u")
+    assert llm.sent()["reasoning"] == {"effort": "low"}
+    providers.complete(_cfg(base_url=url, model="openai/o3", reasoning="medium"), "s", "u")
+    body = llm.sent()
+    assert body["reasoning"] == {"effort": "medium"} and "max_completion_tokens" in body and "temperature" not in body
+    llm.reply(status=400, error="This model does not support the reasoning parameter").reply({"ok": True})
+    out = providers.complete(_cfg(base_url=url, model="vendor/model-name"), "s", "u")
+    assert "reasoning" not in llm.sent() and out.notes
+
+
+def test_openai_detects_reasoning_and_explains_cut_short_and_refusal(llm):
+    llm.reply(body={"model": "deepseek-r1", "choices": [{"message": {"content": '<think>hmm</think>{"ok": true}'}}],
+                    "usage": {"prompt_tokens": 5, "completion_tokens": 50,
+                              "completion_tokens_details": {"reasoning_tokens": 40}}})
+    out = providers.complete(_cfg(), "s", "u")
+    assert out.reasoned and out.reasoning_tokens == 40 and out.model == "deepseek-r1"
+    llm.reply(body={"choices": [{"message": {"content": "", "reasoning_content": "Let me think..."},
+                                 "finish_reason": "length"}]})
+    with pytest.raises(providers.ProviderError) as e:
+        providers.complete(_cfg(), "s", "u")
+    assert e.value.code == "ai_truncated" and "Reasoning" in e.value.message and "thinking" in e.value.message
+    llm.reply(body={"choices": [{"message": {"content": None, "refusal": "I can't help with that."}}]})
+    with pytest.raises(providers.ProviderError) as e:
+        providers.complete(_cfg(), "s", "u")
+    assert e.value.code == "ai_refused"
+
+
+def test_anthropic_thinking_effort_and_retry_when_rejected(llm):
+    cfg = _cfg(kind="anthropic", base_url="https://api.example-llm.com", model="claude-x", reasoning="off")
+    llm.reply(status=400, error="thinking.type: 'disabled' is not supported for this model")
+    llm.reply(status=400, error="temperature: not supported when thinking is enabled")
+    llm.reply(body={"content": [{"type": "thinking", "thinking": ""}, {"type": "text", "text": '{"ok": true}'}],
+                    "stop_reason": "end_turn", "model": "claude-x", "usage": {"input_tokens": 3, "output_tokens": 4}})
+    out = providers.complete(cfg, "s", "u")
+    first, last = llm.sent(0), llm.sent(-1)
+    assert first["thinking"] == {"type": "disabled"} and first["output_config"] == {"effort": "low"}
+    assert first["max_tokens"] == 3500 and first["temperature"] == 0.2
+    assert "thinking" not in last and "temperature" not in last and last["output_config"] == {"effort": "low"}
+    assert out.reasoned and len(out.notes) == 2 and "cannot turn thinking off" in out.notes[0]
+    # an older model without effort support: the error names it, so only that is dropped
+    llm.reply(status=400, error="output_config.effort: Extra inputs are not permitted").reply({"ok": True})
+    out = providers.complete(_cfg(kind="anthropic", base_url="https://api.example-llm.com", reasoning="high"), "s", "u")
+    assert llm.sent(-2)["output_config"] == {"effort": "high"} and "output_config" not in llm.sent(-1)
+    assert "thinking" not in llm.sent(-2) and "effort" in out.notes[0]
+
+
+def test_anthropic_refusal_and_max_tokens_are_explained(llm):
+    cfg = _cfg(kind="anthropic", base_url="https://api.example-llm.com")
+    llm.reply(body={"content": [], "stop_reason": "refusal"})
+    with pytest.raises(providers.ProviderError) as e:
+        providers.complete(cfg, "s", "u")
+    assert e.value.code == "ai_refused"
+    llm.reply(body={"content": [{"type": "thinking", "thinking": ""}, {"type": "text", "text": '{"summ'}],
+                    "stop_reason": "max_tokens"})
+    with pytest.raises(providers.ProviderError) as e:
+        providers.complete(cfg, "s", "u")
+    assert e.value.code == "ai_truncated" and "Reasoning" in e.value.message
+
+
+def test_timeout_connection_and_not_found_messages_differ(llm):
+    llm.reply(exc=httpx.ReadTimeout("slow"))
+    with pytest.raises(providers.ProviderError) as e:
+        providers.complete(_cfg(timeout_seconds=90), "s", "u")
+    assert e.value.code == "ai_timeout"
+    assert "did not finish within 90 seconds" in e.value.message and "Reasoning" in e.value.message
+    for exc in (httpx.ConnectError("Name or service not known"), httpx.ConnectTimeout("connect")):
+        llm.reply(exc=exc)
+        with pytest.raises(providers.ProviderError) as e:
+            providers.complete(_cfg(), "s", "u")
+        assert e.value.code == "ai_unreachable" and "network or DNS" in e.value.message
+    llm.reply(status=404, error="model not found")
+    with pytest.raises(providers.ProviderError) as e:
+        providers.complete(_cfg(), "s", "u")
+    assert e.value.code == "ai_model_not_found" and "model name" in e.value.message
+
+
+def test_connection_test_reports_details(client, llm):
+    _make_admin("alex@example.com")
+    p = client.post("/api/v1/admin/ai/providers", json={
+        "label": "OpenRouter", "kind": "openai_compatible", "base_url": "https://openrouter.ai/api/v1",
+        "model": "deepseek/deepseek-r1", "api_key": KEY, "reasoning": "high", "enabled": False}).json()
+    assert p["reasoning"] == "high"
+    assert client.patch(f"/api/v1/admin/ai/providers/{p['id']}", json={"reasoning": "low"}).json()["reasoning"] == "low"
+    assert client.patch(f"/api/v1/admin/ai/providers/{p['id']}", json={"reasoning": "max"}).status_code == 422
+    llm.reply(status=400, error="temperature is not supported")
+    llm.reply(body={"model": "deepseek/deepseek-r1", "choices": [{"message": {"content": '{"ok": true}',
+                                                                              "reasoning": "Thinking..."}}],
+                    "usage": {"prompt_tokens": 30, "completion_tokens": 600,
+                              "completion_tokens_details": {"reasoning_tokens": 512}}})
+    t = client.post(f"/api/v1/admin/ai/providers/{p['id']}/test").json()
+    assert t["ok"] is True and t["reasoned"] is True and t["reasoning_tokens"] == 512
+    d = "\n".join(t["details"])
+    for part in ("Model: deepseek/deepseek-r1", "Response time:", 'Reply: {"ok": true}',
+                 "Reasoning / thinking: used by this model (512 tokens)", "Tokens: 30 in, 600 out",
+                 "Adjusted: This model does not accept a temperature", "Tip:", "not enabled"):
+        assert part in d, part
+    assert llm.sent()["reasoning"] == {"effort": "low"}
+    assert llm.sent()["max_tokens"] == 200 + 4000  # tiny answer plus room for thinking
+    llm.reply(status=401)
+    bad = client.post(f"/api/v1/admin/ai/providers/{p['id']}/test").json()
+    assert bad["ok"] is False and "Error code: ai_auth_failed" in bad["details"]
+
+
+def test_status_says_exactly_what_is_missing(client, monkeypatch):
+    def reason():
+        return client.get("/api/v1/ai/status").json()["reason"]
+
+    assert "AI_ENABLED=false" in reason()
+    monkeypatch.setattr(get_settings(), "ai_enabled", True)
+    _make_admin("alex@example.com")
+    client.patch("/api/v1/admin/ai/policy", json={"enabled": False})
+    assert "switched off by an administrator" in reason()
+    client.patch("/api/v1/admin/ai/policy", json={"enabled": True})
+    assert "Settings → AI assistance" in reason()
+    assert client.get("/api/v1/ai/status").json()["reason_code"] == "ai_not_enabled"
+    client.patch("/api/v1/ai/preferences", json={"enabled": True})
+    assert reason() == "No AI provider is configured yet. You can also add your own provider in Settings → AI assistance."
+    client.post("/api/v1/admin/ai/providers", json={"label": "Shared", "kind": "openai_compatible", "enabled": False,
+                                                     "base_url": "http://localhost:11434/v1", "model": "m"})
+    assert "saved but not enabled" in reason() and "add your own" in reason()
+    client.patch("/api/v1/admin/ai/policy", json={"allow_user_providers": False})
+    assert "add your own" not in reason()
+    r = _resume(client)
+    blocked = client.post("/api/v1/ai/actions/summary", json={"resume_id": r["id"]})
+    assert blocked.json()["error"]["code"] == "no_provider" and "saved but not enabled" in blocked.json()["error"]["message"]

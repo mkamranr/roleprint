@@ -10,7 +10,8 @@ import type { ResumeContent, ResumeItem, ResumeSection, ResumeStyle, TemplateSty
 const PT = 1.333; // CSS px per point
 const FONTS = {
   sans: '"Liberation Sans", Arial, "Helvetica Neue", Helvetica, sans-serif',
-  serif: 'Georgia, "Liberation Serif", "Times New Roman", serif',
+  // Same faces as the PDF (Liberation Serif) and Word (Times New Roman) exports, so the preview matches them.
+  serif: '"Liberation Serif", "Times New Roman", Times, Georgia, serif',
 };
 const DENSITY = { compact: 0.75, normal: 1, spacious: 1.25 };
 

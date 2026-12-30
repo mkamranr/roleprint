@@ -141,6 +141,9 @@ class ResumeSummaryOut(BaseModel):
 class ResumeOut(ResumeSummaryOut):
     content: ResumeContent
     style: dict
+    # Tailored resumes: the job analysis they were made for and how much of it this version covers.
+    job_analysis_id: uuid.UUID | None = None
+    job_match: dict | None = None
 
 
 class VersionOut(BaseModel):
